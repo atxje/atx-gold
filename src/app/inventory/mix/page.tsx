@@ -78,6 +78,8 @@ function MixContent() {
   const [pieceMetal, setPieceMetal] = useState("")
   const [pieceBrand, setPieceBrand] = useState("")
   const [pieceStone, setPieceStone] = useState("")
+  const [pieceSize, setPieceSize] = useState("")
+  const [piecePapers, setPiecePapers] = useState(false)
   const [pieceDescription, setPieceDescription] = useState("")
   const [note, setNote] = useState("")
   const [loading, setLoading] = useState(false)
@@ -255,7 +257,7 @@ function MixContent() {
             : {
                 type: "piece", categoryId: destCategory, label: pieceLabel,
                 details: destCat?.metalType === "JEWELRY"
-                  ? { metal: pieceMetal || null, brand: pieceBrand || null, mainStone: pieceStone || null, description: pieceDescription || null }
+                  ? { metal: pieceMetal || null, brand: pieceBrand || null, mainStone: pieceStone || null, size: pieceSize.trim() || null, papers: piecePapers, description: pieceDescription || null }
                   : destCat?.metalType === "DIAMOND"
                   ? { notes: pieceDescription || null }
                   : { description: pieceDescription || null },
@@ -544,6 +546,15 @@ function MixContent() {
                           <option value="">—</option>
                           {stones.map(st => <option key={st} value={st}>{st}</option>)}
                         </Select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 mb-1">Size</label>
+                        <input type="text" value={pieceSize} onChange={e => setPieceSize(e.target.value)} placeholder="e.g. 6.5" className="block w-full px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500" />
+                      </div>
+                      <div className="flex items-end pb-2">
+                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                          <input type="checkbox" checked={piecePapers} onChange={e => setPiecePapers(e.target.checked)} className="w-4 h-4 rounded border-gray-300" /> Papers
+                        </label>
                       </div>
                     </>
                   )}

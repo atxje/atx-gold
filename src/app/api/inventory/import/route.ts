@@ -39,7 +39,7 @@ export async function POST(request: Request) {
           costPerCarat?: number; rapPrice?: number; rapDiscount?: number; notes?: string
         }
         jewelryData?: {
-          metal?: string; brand?: string; mainStone?: string; costPerGram?: number; description?: string
+          metal?: string; brand?: string; mainStone?: string; size?: string; papers?: boolean; costPerGram?: number; description?: string
         }
         watchData?: {
           brand?: string; referenceNumber?: string; serialNumber?: string
@@ -117,6 +117,8 @@ export async function POST(request: Request) {
                 metal: jd.metal || null,
                 brand: jd.brand || null,
                 mainStone: jd.mainStone || null,
+                size: jd.size || null,
+                papers: jd.papers === true,
                 costPerGram: jd.costPerGram || null,
                 description: jd.description || null,
               },

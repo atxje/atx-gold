@@ -46,6 +46,8 @@ interface JewelryData {
   metal: string
   brand: string
   mainStone: string
+  size: string
+  papers: boolean
   weight: string
   costPerGram: string
   totalPrice: string
@@ -69,11 +71,11 @@ function stoneOptions(stones: string[], current: string): string[] {
 }
 
 const emptyJewelryData: JewelryData = {
-  metal: "", brand: "", mainStone: "", weight: "", costPerGram: "", totalPrice: "", description: "",
+  metal: "", brand: "", mainStone: "", size: "", papers: false, weight: "", costPerGram: "", totalPrice: "", description: "",
 }
 
 const JEWELRY_COL_HEADERS = [
-  "Metal", "Brand", "Main Stone", "Description", "Weight (g)", "$/g", "Total",
+  "Metal", "Brand", "Main Stone", "Size", "Papers", "Description", "Weight (g)", "$/g", "Total",
 ]
 
 interface WatchData {
@@ -452,6 +454,8 @@ function NewPurchaseForm() {
                 metal: jd.metal || "",
                 brand: jd.brand || "",
                 mainStone: jd.mainStone || "",
+                size: jd.size || "",
+                papers: !!jd.papers,
                 weight: item.weight.toString(),
                 costPerGram: jd.costPerGram?.toString() || "",
                 totalPrice: item.pricePaid.toString(),
@@ -806,7 +810,12 @@ function NewPurchaseForm() {
     }))
   }
 
-  function updateJewelryItem(id: number, field: keyof JewelryData, value: string) {
+  function setJewelryPapers(id: number, papers: boolean) {
+    setJewelryItems(prev => prev.map(item => item.id !== id ? item
+      : { ...item, jewelryData: { ...(item.jewelryData || { ...emptyJewelryData }), papers } }))
+  }
+
+  function updateJewelryItem(id: number, field: Exclude<keyof JewelryData, "papers">, value: string) {
     setJewelryItems(prev => prev.map(item => {
       if (item.id !== id) return item
       const jd = { ...(item.jewelryData || { ...emptyJewelryData }), [field]: value }
@@ -981,6 +990,8 @@ function NewPurchaseForm() {
         ...(jd && { jewelryData: {
           metal: jd.metal || null, brand: jd.brand || null,
           mainStone: jd.mainStone || null,
+          size: jd.size.trim() || null,
+          papers: !!jd.papers,
           costPerGram: jd.costPerGram ? parseFloat(jd.costPerGram) : null,
           description: jd.description || null,
         }}),
@@ -1632,6 +1643,16 @@ function NewPurchaseForm() {
                               className={selectClass + " min-w-[90px]"}>
                               {stoneOptions(stones, jd.mainStone).map(s => <option key={s} value={s}>{s || "--"}</option>)}
                             </Select>
+                          </td>
+                          <td className={`${cellClass} align-middle`}>
+                            <input value={jd.size} placeholder="e.g. 6.5"
+                              onChange={e => updateJewelryItem(item.id, "size", e.target.value)}
+                              className={inputClass + " min-w-[70px]"} />
+                          </td>
+                          <td className={`${cellClass} align-middle text-center`}>
+                            <input type="checkbox" checked={jd.papers} aria-label="Has papers"
+                              onChange={e => setJewelryPapers(item.id, e.target.checked)}
+                              className="w-4 h-4 rounded border-gray-300" />
                           </td>
                           <td className={`${cellClass} align-middle`}>
                             <input value={jd.description} placeholder="Description"

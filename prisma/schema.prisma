@@ -237,6 +237,8 @@ model JewelryDetails {
   metal           String? // Sterling, 10K, 14K, 18K, Plat
   brand           String? // T&Co, DY, JA, Cartier, VCA, Other
   mainStone       String? // Diamond, Sapphire, Ruby, Tanzanite, Topaz, Other, None
+  size            String? // ring size, chain / bracelet length, etc.
+  papers          Boolean @default(false) // comes with papers / certificate
   costPerGram     Float?
   description     String?
 

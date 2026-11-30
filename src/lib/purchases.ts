@@ -53,7 +53,7 @@ const DIAMOND_FIELDS = [
   "shape", "caratWeight", "color", "clarity", "lab", "certNumber", "cutGrade", "polish",
   "symmetry", "fluorescence", "measurements", "costPerCarat", "rapPrice", "rapDiscount", "notes",
 ] as const
-const JEWELRY_FIELDS = ["metal", "brand", "mainStone", "costPerGram", "description"] as const
+const JEWELRY_FIELDS = ["metal", "brand", "mainStone", "size", "papers", "costPerGram", "description"] as const
 const WATCH_FIELDS = [
   "brand", "referenceNumber", "serialNumber", "caseMetal", "caseSizeMM", "box", "paperwork", "description",
 ] as const

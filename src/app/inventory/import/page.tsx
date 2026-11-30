@@ -29,7 +29,7 @@ const emptyDiamondData: DiamondData = {
 }
 
 interface JewelryData {
-  metal: string; brand: string; mainStone: string
+  metal: string; brand: string; mainStone: string; size: string; papers: boolean
   weight: string; costPerGram: string; totalPrice: string; description: string
 }
 
@@ -51,7 +51,7 @@ function stoneOptions(stones: string[], current: string): string[] {
 }
 
 const emptyJewelryData: JewelryData = {
-  metal: "", brand: "", mainStone: "", weight: "", costPerGram: "", totalPrice: "", description: "",
+  metal: "", brand: "", mainStone: "", size: "", papers: false, weight: "", costPerGram: "", totalPrice: "", description: "",
 }
 
 interface WatchData {
@@ -111,7 +111,7 @@ const DIAMOND_COL_HEADERS = [
 ]
 
 const JEWELRY_COL_HEADERS = [
-  "Metal", "Brand", "Main Stone", "Description", "Weight (g)", "$/g", "Total",
+  "Metal", "Brand", "Main Stone", "Size", "Papers", "Description", "Weight (g)", "$/g", "Total",
 ]
 
 export default function ImportStockPage() {
@@ -340,12 +340,12 @@ export default function ImportStockPage() {
     setJewelryItems([...jewelryItems, item])
   }
 
-  function updateJewelryField(id: number, field: string, value: string) {
+  function updateJewelryField(id: number, field: string, value: string | boolean) {
     setJewelryItems(jewelryItems.map(item => {
       if (item.id !== id) return item
       const jd = { ...item.jewelryData!, [field]: value }
 
-      if (field === "weight" || field === "costPerGram" || field === "totalPrice") {
+      if (typeof value === "string" && (field === "weight" || field === "costPerGram" || field === "totalPrice")) {
         const w = parseFloat(field === "weight" ? value : jd.weight) || 0
         const cpg = parseFloat(field === "costPerGram" ? value : jd.costPerGram) || 0
         const total = parseFloat(field === "totalPrice" ? value : jd.totalPrice) || 0
@@ -482,6 +482,8 @@ export default function ImportStockPage() {
           metal: jd.metal || undefined,
           brand: jd.brand || undefined,
           mainStone: jd.mainStone || undefined,
+          size: jd.size.trim() || undefined,
+          papers: !!jd.papers,
           costPerGram: parseFloat(jd.costPerGram) || undefined,
           description: jd.description || undefined,
         },
@@ -847,6 +849,10 @@ export default function ImportStockPage() {
                           <Select value={jd.mainStone} onChange={e => updateJewelryField(item.id, "mainStone", e.target.value)} className={selectClass}>
                             {stoneOptions(stones, jd.mainStone).map(s => <option key={s} value={s}>{s || "–"}</option>)}
                           </Select>
+                        </td>
+                        <td className={cellClass}><input value={jd.size} onChange={e => updateJewelryField(item.id, "size", e.target.value)} className={inputClass} placeholder="e.g. 6.5" /></td>
+                        <td className={cellClass + " text-center"}>
+                          <input type="checkbox" checked={jd.papers} aria-label="Has papers" onChange={e => updateJewelryField(item.id, "papers", e.target.checked)} className="w-4 h-4 rounded border-gray-300" />
                         </td>
                         <td className={cellClass}><input value={jd.description} onChange={e => updateJewelryField(item.id, "description", e.target.value)} className={inputClass} placeholder="Description" /></td>
                         <td className={cellClass}><input type="number" value={jd.weight} onChange={e => updateJewelryField(item.id, "weight", e.target.value)} className={numInputClass} step="any" /></td>

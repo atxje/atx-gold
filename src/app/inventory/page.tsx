@@ -31,6 +31,8 @@ interface JewelryDetails {
   metal: string | null
   brand: string | null
   mainStone: string | null
+  size?: string | null
+  papers?: boolean
   costPerGram: number | null
 }
 
@@ -576,6 +578,8 @@ export default function InventoryPage() {
                       <td className="px-3 py-2 text-sm text-gray-700">{jd?.metal || "—"}</td>
                       <td className="px-3 py-2 text-sm text-gray-700">{jd?.brand || "—"}</td>
                       <td className="px-3 py-2 text-sm text-gray-700">{jd?.mainStone || "—"}</td>
+                      <td className="px-3 py-2 text-sm text-gray-700">{jd?.size || "—"}</td>
+                      <td className="px-3 py-2 text-center text-sm text-gray-700">{jd?.papers ? "Yes" : "—"}</td>
                       <td className="px-4 py-2 text-right text-sm font-medium text-gray-900">{currentWeight.toFixed(2)}g</td>
                       <td className="px-4 py-2 text-right text-sm text-orange-600 font-medium">${fmtMoney(item.totalCost)}</td>
                       {spotPrices && <td className="px-4 py-2 text-right text-sm font-medium text-amber-700">{melt !== null ? `$${fmtMoney(melt)}` : "—"}</td>}
@@ -686,6 +690,8 @@ export default function InventoryPage() {
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Metal</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Brand</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Stone</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Size</th>
+                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Papers</th>
                     <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Weight</th>
                     <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
                     {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">Melt</th>}
@@ -864,6 +870,8 @@ export default function InventoryPage() {
                                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Metal</th>
                                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Brand</th>
                                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Stone</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Size</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Papers</th>
                                     <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Weight</th>
                                     <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
                                     {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">Melt</th>}
@@ -913,6 +921,8 @@ export default function InventoryPage() {
                                         <td className="px-3 py-2 text-sm text-gray-700">{jd?.metal || "—"}</td>
                                         <td className="px-3 py-2 text-sm text-gray-700">{jd?.brand || "—"}</td>
                                         <td className="px-3 py-2 text-sm text-gray-700">{jd?.mainStone || "—"}</td>
+                                        <td className="px-3 py-2 text-sm text-gray-700">{jd?.size || "—"}</td>
+                                        <td className="px-3 py-2 text-center text-sm text-gray-700">{jd?.papers ? "Yes" : "—"}</td>
                                         <td className="px-4 py-2 text-right text-sm font-medium text-gray-900">{currentWeight.toFixed(2)}g</td>
                                         <td className="px-4 py-2 text-right text-sm text-orange-600 font-medium">${fmtMoney(item.totalCost)}</td>
                                         {spotPrices && <td className="px-4 py-2 text-right text-sm font-medium text-amber-700">{melt !== null ? `$${fmtMoney(melt)}` : "—"}</td>}
@@ -927,7 +937,7 @@ export default function InventoryPage() {
                                 })}
                                 {/* Subtotal */}
                                 <tr className="bg-gray-50 font-semibold text-sm">
-                                  <td className="px-4 py-2" colSpan={7}>Subtotal</td>
+                                  <td className="px-4 py-2" colSpan={9}>Subtotal</td>
                                   <td className="px-4 py-2 text-right text-orange-600">${fmtMoney(grpCost)}</td>
                                   {spotPrices && <td className="px-4 py-2 text-right text-amber-700">${fmtMoney(grpMelt)}</td>}
                                   <td colSpan={10} />

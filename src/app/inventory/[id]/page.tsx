@@ -19,6 +19,7 @@ interface DiamondDetails {
 }
 interface JewelryDetails {
   metal: string | null; brand: string | null; mainStone: string | null
+  size?: string | null; papers?: boolean
   costPerGram: number | null; description: string | null
 }
 interface WatchDetails {
@@ -167,7 +168,7 @@ const strOrNull = (s: string) => (s.trim() === "" ? null : s)
 const labelClass = "block text-xs font-medium text-gray-600 mb-1"
 const inputClass = "w-full border rounded px-3 py-2 text-sm"
 
-type JewelryForm = { metal: string; brand: string; mainStone: string; costPerGram: string; description: string }
+type JewelryForm = { metal: string; brand: string; mainStone: string; size: string; papers: boolean; costPerGram: string; description: string }
 type WatchForm = { brand: string; referenceNumber: string; serialNumber: string; caseMetal: string; caseSizeMM: string; box: boolean; paperwork: boolean; description: string }
 type DiamondForm = {
   shape: string; caratWeight: string; color: string; clarity: string; lab: string; certNumber: string
@@ -202,7 +203,7 @@ export default function InventoryItemPage() {
   const [saving, setSaving] = useState(false)
   const [fWeight, setFWeight] = useState("")
   const [fCost, setFCost] = useState("")
-  const [fJewelry, setFJewelry] = useState<JewelryForm>({ metal: "", brand: "", mainStone: "", costPerGram: "", description: "" })
+  const [fJewelry, setFJewelry] = useState<JewelryForm>({ metal: "", brand: "", mainStone: "", size: "", papers: false, costPerGram: "", description: "" })
   const [fWatch, setFWatch] = useState<WatchForm>({ brand: "", referenceNumber: "", serialNumber: "", caseMetal: "", caseSizeMM: "", box: false, paperwork: false, description: "" })
   const [fDiamond, setFDiamond] = useState<DiamondForm>({ shape: "", caratWeight: "", color: "", clarity: "", lab: "", certNumber: "", cutGrade: "", polish: "", symmetry: "", fluorescence: "", measurements: "", costPerCarat: "", rapPrice: "", rapDiscount: "", notes: "" })
   const [jewelryBrands, setJewelryBrands] = useState<string[]>([])
@@ -233,7 +234,7 @@ export default function InventoryItemPage() {
     setFCost(item.totalCost.toString())
     const j = item.jewelryDetails
     setFJewelry({
-      metal: j?.metal ?? "", brand: j?.brand ?? "", mainStone: j?.mainStone ?? "",
+      metal: j?.metal ?? "", brand: j?.brand ?? "", mainStone: j?.mainStone ?? "", size: j?.size ?? "", papers: j?.papers ?? false,
       costPerGram: j?.costPerGram?.toString() ?? "", description: j?.description ?? "",
     })
     const w = item.watchDetails
@@ -292,6 +293,7 @@ export default function InventoryItemPage() {
       if (item.jewelryDetails) {
         payload.jewelryData = {
           metal: strOrNull(fJewelry.metal), brand: strOrNull(fJewelry.brand), mainStone: strOrNull(fJewelry.mainStone),
+          size: strOrNull(fJewelry.size), papers: fJewelry.papers,
           costPerGram: numOrNull(fJewelry.costPerGram), description: strOrNull(fJewelry.description),
         }
       }
@@ -615,6 +617,15 @@ export default function InventoryItemPage() {
                     <Select value={fJewelry.mainStone} onChange={e => setFJewelry({ ...fJewelry, mainStone: e.target.value })} className={inputClass}>
                       {stoneOptions(stones, fJewelry.mainStone).map(s => <option key={s} value={s}>{s || "–"}</option>)}
                     </Select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Size</label>
+                    <input value={fJewelry.size} placeholder="e.g. 6.5" onChange={e => setFJewelry({ ...fJewelry, size: e.target.value })} className={inputClass} />
+                  </div>
+                  <div className="flex items-end pb-2">
+                    <label className="flex items-center gap-2 text-sm text-gray-700">
+                      <input type="checkbox" checked={fJewelry.papers} onChange={e => setFJewelry({ ...fJewelry, papers: e.target.checked })} /> Papers
+                    </label>
                   </div>
                   <div>
                     <label className={labelClass}>Cost / gram ($)</label>

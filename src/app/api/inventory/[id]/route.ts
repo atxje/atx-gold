@@ -108,7 +108,16 @@ export async function PATCH(
     data.totalCost = parseFloat(totalCost) || 0
   }
 
+  // Change what a coded jewelry piece is (Ring → Bracelet …). The type lives in
+  // the item's name ("J1003 – Ring") and on the purchase line it came from.
+  const itemType = typeof body.itemType === "string" ? body.itemType.trim().slice(0, 60) : ""
+  const retype = !!itemType && !!current.itemCode && current.itemCode.startsWith("J")
+  if (retype) data.name = `${current.itemCode} – ${itemType}`
+
   await prisma.inventoryItem.update({ where: { id }, data })
+  if (retype) {
+    await prisma.purchase.updateMany({ where: { inventoryItemId: id }, data: { subcategory: itemType } })
+  }
 
   // Upsert detail records (client sends already-typed values: numbers or null)
   if (diamondData) {

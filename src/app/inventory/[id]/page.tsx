@@ -31,6 +31,7 @@ interface WatchDetails {
 interface InventoryItem {
   id: string
   name: string
+  itemCode?: string | null
   category: string
   subcategory: string
   weightUnit: string
@@ -209,6 +210,8 @@ export default function InventoryItemPage() {
   const [jewelryBrands, setJewelryBrands] = useState<string[]>([])
   const [watchBrands, setWatchBrands] = useState<string[]>([])
   const [stones, setStones] = useState<string[]>([])
+  const [stockCategories, setStockCategories] = useState<{ id: string; name: string; metalType: string; subcategories: { name: string }[] }[]>([])
+  const [fType, setFType] = useState("")
 
   useEffect(() => {
     if (status === "unauthenticated") router.push("/login")
@@ -225,14 +228,24 @@ export default function InventoryItemPage() {
         setWatchBrands(bs.filter(b => b.type === "WATCH").map(b => b.name))
         setStones(bs.filter(b => b.type === "STONE").map(b => b.name))
       })
+      fetch("/api/categories").then(r => r.ok ? r.json() : []).then(c => setStockCategories(Array.isArray(c) ? c : []))
     }
   }, [session, id])
+
+  // A coded jewelry piece's type (Ring, Bracelet…) is the part of its name after the code
+  const currentType = item?.itemCode && item.name.startsWith(`${item.itemCode} – `)
+    ? item.name.slice(item.itemCode.length + 3) : ""
+  const ownCategory = stockCategories.find(c => c.name === item?.category || c.id === item?.category)
+  const typeNames = (ownCategory ? [ownCategory] : stockCategories.filter(c => c.metalType === "JEWELRY"))
+    .flatMap(c => c.subcategories.map(s => s.name))
+  const typeOptions = [...new Set([currentType, ...typeNames])]
 
   function startEdit() {
     if (!item) return
     setFWeight(item.totalWeight.toString())
     setFCost(item.totalCost.toString())
     const j = item.jewelryDetails
+    setFType(currentType)
     setFJewelry({
       metal: j?.metal ?? "", brand: j?.brand ?? "", mainStone: j?.mainStone ?? "", size: j?.size ?? "", papers: j?.papers ?? false,
       costPerGram: j?.costPerGram?.toString() ?? "", description: j?.description ?? "",
@@ -291,6 +304,7 @@ export default function InventoryItemPage() {
       // Weight and cost are admin-only (the server ignores them from anyone else)
       const payload: Record<string, unknown> = isAdmin ? { totalWeight: fWeight, totalCost: fCost } : {}
       if (item.jewelryDetails) {
+        if (fType && fType !== currentType) payload.itemType = fType
         payload.jewelryData = {
           metal: strOrNull(fJewelry.metal), brand: strOrNull(fJewelry.brand), mainStone: strOrNull(fJewelry.mainStone),
           size: strOrNull(fJewelry.size), papers: fJewelry.papers,
@@ -600,6 +614,14 @@ export default function InventoryItemPage() {
               <div className="border-t border-gray-100 pt-4 mb-4">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3">Jewelry Details</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {item.itemCode && (
+                    <div>
+                      <label className={labelClass}>Type</label>
+                      <Select value={fType} onChange={e => setFType(e.target.value)} className={inputClass}>
+                        {typeOptions.map(t => <option key={t} value={t}>{t || "–"}</option>)}
+                      </Select>
+                    </div>
+                  )}
                   <div>
                     <label className={labelClass}>Metal</label>
                     <Select value={fJewelry.metal} onChange={e => setFJewelry({ ...fJewelry, metal: e.target.value })} className={inputClass}>

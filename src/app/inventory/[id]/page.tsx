@@ -142,7 +142,7 @@ const memoStatusColors: Record<string, string> = {
   CONVERTED: "text-green-600",
 }
 
-const JEWELRY_METALS = ["", "Sterling", "10K", "14K", "18K", "Plat"]
+const JEWELRY_METALS = ["", "Sterling", "10K", "14K", "18K", "Plat", "Other"]
 const WATCH_METALS = ["", "SS", "Gold", "Platinum", "Two-Tone", "Titanium", "Ceramic"]
 const WATCH_SIZES = ["", "26mm", "28mm", "31mm", "34mm", "36mm", "38mm", "39mm", "40mm", "41mm", "42mm", "44mm", "45mm", "46mm"]
 const DIAMOND_SHAPES = ["", "Round", "Princess", "Cushion", "Oval", "Emerald", "Pear", "Marquise", "Radiant", "Asscher", "Heart", "Other"]

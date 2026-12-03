@@ -33,7 +33,7 @@ interface JewelryData {
   weight: string; costPerGram: string; totalPrice: string; description: string
 }
 
-const JEWELRY_METALS = ["Sterling", "10K", "14K", "18K", "Plat"]
+const JEWELRY_METALS = ["Sterling", "10K", "14K", "18K", "Plat", "Other"]
 
 // Build the brand <option> list: blank, the DB-managed brands, "Other", plus the
 // current value if it isn't already in the list (e.g. a legacy brand).

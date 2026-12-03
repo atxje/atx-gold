@@ -30,7 +30,7 @@ interface StockCategory {
 }
 
 const PIECE_TYPES = ["JEWELRY", "DIAMOND", "WATCH"]
-const JEWELRY_METALS = ["", "Sterling", "10K", "14K", "18K", "Plat"]
+const JEWELRY_METALS = ["", "Sterling", "10K", "14K", "18K", "Plat", "Other"]
 const NEW_TYPE = "__new__"
 
 interface SourceRow {

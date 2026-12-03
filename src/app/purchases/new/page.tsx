@@ -54,7 +54,7 @@ interface JewelryData {
   description: string
 }
 
-const JEWELRY_METALS = ["Sterling", "10K", "14K", "18K", "Plat"]
+const JEWELRY_METALS = ["Sterling", "10K", "14K", "18K", "Plat", "Other"]
 
 // Brand <option> list: blank, DB-managed brands, "Other", plus current value if legacy.
 function brandOptions(brands: string[], current: string): string[] {

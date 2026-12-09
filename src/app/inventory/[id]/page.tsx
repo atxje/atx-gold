@@ -9,7 +9,7 @@ import { PageNav } from "@/components/page-nav"
 import { format } from "date-fns"
 import { formatPurchaseDate } from "@/lib/purchase-date"
 import { Select } from "@/components/select"
-import { ADJUSTMENT_REASONS, adjustmentReasonLabel } from "@/lib/inventory-adjustments"
+import { ADJUSTMENT_REASONS, REMOVAL_REASONS, REMOVED, adjustmentReasonLabel } from "@/lib/inventory-adjustments"
 
 interface DiamondDetails {
   shape: string | null; caratWeight: number | null; color: string | null; clarity: string | null
@@ -199,6 +199,11 @@ export default function InventoryItemPage() {
   const [aReason, setAReason] = useState("")
   const [aNote, setANote] = useState("")
   const [aError, setAError] = useState("")
+  const [removing, setRemoving] = useState(false)
+  const [rReason, setRReason] = useState("")
+  const [rNote, setRNote] = useState("")
+  const [rError, setRError] = useState("")
+  const [rSaving, setRSaving] = useState(false)
   const [aSaving, setASaving] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -266,8 +271,31 @@ export default function InventoryItemPage() {
     setEditing(true)
   }
 
+  async function saveRemove() {
+    if (!item) return
+    setRError("")
+    if (!rReason) { setRError("Choose a reason"); return }
+    if (rReason === "OTHER" && !rNote.trim()) { setRError('Add a note explaining the "Other" reason'); return }
+    setRSaving(true)
+    try {
+      const res = await fetch(`/api/inventory/${id}/remove`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: rReason, note: rNote }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) { setRError(d.error || "Couldn't remove the item"); return }
+      const full = await fetch(`/api/inventory/${id}`).then(r => r.json())
+      setItem(full)
+      setRemoving(false)
+    } finally {
+      setRSaving(false)
+    }
+  }
+
   function startAdjust() {
     if (!item) return
+    setRemoving(false)
     setAWeight(String(Math.round((item.totalWeight - item.soldWeight) * 100000) / 100000))
     setAQty(String(item.quantity ?? 0))
     setAReason(""); setANote(""); setAError("")
@@ -457,18 +485,25 @@ export default function InventoryItemPage() {
               <p className="text-sm text-gray-500 mt-1">{item.category.replace(/_/g, " ")} · {item.subcategory}</p>
             </div>
             <div className="flex items-center gap-2">
-              {!adjusting && !editing && item.availableWeight > 0 && (
+              {!adjusting && !editing && !removing && item.availableWeight > 0 && (
                 <Link href={`/inventory/mix?items=${item.id}`}
                   title="Move part of this into another parcel, a new parcel, or a new individual piece"
                   className="px-4 py-2 rounded-full text-sm font-medium bg-purple-50 text-purple-700 hover:bg-purple-100">
                   Mix / Split
                 </Link>
               )}
-              {isAdmin && !adjusting && !editing && (
+              {isAdmin && !adjusting && !editing && !removing && (
                 <button onClick={startAdjust}
                   title="Correct the weight or piece count (not gold, lost, mistake) — cost stays the same"
                   className="px-4 py-2 rounded-full text-sm font-medium bg-red-50 text-red-700 hover:bg-red-100">
                   Adjust Weight / Qty
+                </button>
+              )}
+              {isAdmin && !adjusting && !editing && !removing && (onHand > 0 || item.totalCost > 0 || (item.quantity ?? 0) > 0) && (
+                <button onClick={() => { setRReason(""); setRNote(""); setRError(""); setRemoving(true) }}
+                  title="Take this item out of inventory (lost, stolen, not real, logged twice…) — the reason is logged"
+                  className="px-4 py-2 rounded-full text-sm font-medium border border-red-300 text-red-700 hover:bg-red-50">
+                  Remove from Inventory
                 </button>
               )}
               {!editing && !adjusting && (
@@ -505,6 +540,42 @@ export default function InventoryItemPage() {
             </div>
           </div>
         </div>
+
+        {/* Remove panel (admin) */}
+        {removing && isAdmin && (
+          <div className="bg-white rounded-lg shadow p-6 mb-6 border-l-4 border-red-500">
+            <h2 className="text-lg font-semibold text-gray-900">Remove from Inventory</h2>
+            <p className="text-sm text-gray-500 mb-4">
+              Takes everything that&apos;s left of this item off the inventory: {onHand} {unit}
+              {(item.quantity ?? 0) > 0 ? `, ${item.quantity} piece(s)` : ""} and
+              ${item.totalCost.toLocaleString("en-US", { minimumFractionDigits: 2 })} of cost.
+              Its history stays on file and the removal is logged with your reason.
+            </p>
+            {rError && <div className="mb-3 bg-red-50 text-red-600 p-3 rounded text-sm">{rError}</div>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className={labelClass}>Reason *</label>
+                <Select value={rReason} onChange={e => setRReason(e.target.value)} className={inputClass}>
+                  <option value="">Choose a reason…</option>
+                  {REMOVAL_REASONS.map(r => <option key={r.code} value={r.code}>{r.label}</option>)}
+                </Select>
+              </div>
+              <div>
+                <label className={labelClass}>Note {rReason === "OTHER" ? "*" : "(optional)"}</label>
+                <input value={rNote} onChange={e => setRNote(e.target.value)} className={inputClass}
+                  placeholder="Anything worth remembering about why" />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={saveRemove} disabled={rSaving}
+                className="px-4 py-2 bg-red-600 text-white rounded text-sm font-medium hover:bg-red-700 disabled:opacity-50">
+                {rSaving ? "Removing..." : "Remove Item"}
+              </button>
+              <button onClick={() => setRemoving(false)} disabled={rSaving}
+                className="px-4 py-2 border border-gray-300 text-gray-600 rounded text-sm hover:bg-gray-50">Cancel</button>
+            </div>
+          </div>
+        )}
 
         {/* Adjust panel (admin) */}
         {adjusting && isAdmin && (
@@ -585,6 +656,7 @@ export default function InventoryItemPage() {
                     </td>
                     <td className="px-3 py-2 text-gray-700">
                       {adjustmentReasonLabel(a.reason).replace(" (explain in the note)", "")}
+                      {a.reason === REMOVED && <span className="text-gray-500"> · ${a.totalCost.toLocaleString("en-US", { minimumFractionDigits: 2 })} cost written off</span>}
                       {a.note && <div className="text-xs text-gray-500">{a.note}</div>}
                     </td>
                   </tr>

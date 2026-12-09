@@ -126,6 +126,7 @@ export default function InventoryPage() {
   const [platinumCategoryNames, setPlatinumCategoryNames] = useState<Set<string>>(new Set())
   const [diamondSubcatKeys, setDiamondSubcatKeys] = useState<Set<string>>(new Set())
   const [showSold, setShowSold] = useState(false)
+  const [search, setSearch] = useState("")
   const [spotPrices, setSpotPrices] = useState<{ gold: number; silver: number; platinum: number; timestamp: string } | null>(null)
   const [spotLoading, setSpotLoading] = useState(false)
 
@@ -315,9 +316,24 @@ export default function InventoryPage() {
     return false
   }
 
+  // Search: every word typed must appear somewhere in the item's code, name,
+  // category or details (metal, brand, stone, size, cert #, serial # …)
+  const searchWords = search.toLowerCase().split(/\s+/).filter(Boolean)
+  function itemMatchesSearch(i: InventoryItem): boolean {
+    if (searchWords.length === 0) return true
+    const d = i.diamondDetails, j = i.jewelryDetails, w = i.watchDetails
+    const hay = [
+      i.itemCode, i.name, i.category.replace(/_/g, " "), i.subcategory,
+      d?.shape, d?.caratWeight != null ? `${d.caratWeight}ct` : null, d?.color, d?.clarity, d?.lab, d?.certNumber,
+      j?.metal, j?.brand, j?.mainStone, j?.size, (j as { description?: string | null } | null)?.description,
+      w?.brand, w?.referenceNumber, w?.serialNumber, w?.caseMetal,
+    ].filter(Boolean).join(" ").toLowerCase()
+    return searchWords.every(word => hay.includes(word))
+  }
+
   const isFiltered = filterCats.size > 0
-  const activeItems = isFiltered ? allActive.filter(itemMatchesFilter) : allActive
-  const filteredAll = isFiltered ? items.filter(itemMatchesFilter) : items
+  const activeItems = (isFiltered ? allActive.filter(itemMatchesFilter) : allActive).filter(itemMatchesSearch)
+  const filteredAll = (isFiltered ? items.filter(itemMatchesFilter) : items).filter(itemMatchesSearch)
   const totalCost = activeItems.reduce((s, i) => s + i.totalCost, 0)
 
   // Group items by category
@@ -465,6 +481,19 @@ export default function InventoryPage() {
           </div>
         </div>
 
+        {/* Search */}
+        <div className="flex items-center gap-3 mb-4">
+          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search inventory — code, name, brand, metal, stone, cert #, serial #…"
+            className="block w-full max-w-xl px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500" />
+          {search && (
+            <span className="text-sm text-gray-500 whitespace-nowrap">
+              {activeItems.length} found
+              <button onClick={() => setSearch("")} className="ml-2 text-blue-600 hover:underline">Clear</button>
+            </span>
+          )}
+        </div>
+
         {/* Category Filters */}
         {!loading && uniqueChips.length > 1 && (
           <div className="flex flex-wrap items-center gap-2 mb-6">
@@ -508,6 +537,10 @@ export default function InventoryPage() {
           <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
             No inventory yet.{" "}
             <Link href="/purchases/new" className="text-blue-600 hover:underline">Record your first purchase</Link>
+          </div>
+        ) : search && activeItems.length === 0 ? (
+          <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
+            Nothing in inventory matches &ldquo;{search}&rdquo;.
           </div>
         ) : (
           <div className="space-y-6">

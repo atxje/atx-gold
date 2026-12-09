@@ -9,6 +9,20 @@ export const ADJUSTMENT_REASONS = [
 
 export type AdjustmentReasonCode = (typeof ADJUSTMENT_REASONS)[number]["code"]
 
+// Removing an item from inventory altogether is logged as an adjustment with
+// this reason code; the specific reason goes in the note.
+export const REMOVED = "REMOVED"
+export const REMOVAL_REASONS = [
+  { code: "LOST", label: "Lost or missing" },
+  { code: "STOLEN", label: "Stolen" },
+  { code: "NOT_REAL", label: "Not real / failed test" },
+  { code: "DUPLICATE", label: "Logged by mistake / duplicate" },
+  { code: "DAMAGED", label: "Damaged / scrapped" },
+  { code: "PERSONAL", label: "Kept or given away" },
+  { code: "OTHER", label: "Other (explain in the note)" },
+] as const
+
 export function adjustmentReasonLabel(code: string): string {
+  if (code === REMOVED) return "Removed from inventory"
   return ADJUSTMENT_REASONS.find(r => r.code === code)?.label ?? code
 }

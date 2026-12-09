@@ -84,11 +84,13 @@ export async function GET(request: Request) {
   // 2b. Admin weight corrections up to asOf (cost is unchanged by these)
   const adjustments = await prisma.inventoryAdjustment.findMany({
     where: { createdAt: { lte: asOf } },
-    select: { inventoryItemId: true, weightBefore: true, weightAfter: true },
+    select: { inventoryItemId: true, weightBefore: true, weightAfter: true, reason: true, totalCost: true },
   })
   for (const a of adjustments) {
     const s = state.get(a.inventoryItemId)
     if (!s) continue
+    // An item removed from inventory takes its remaining cost with it
+    if (a.reason === "REMOVED") s.totalCost = Math.max(0, s.totalCost - a.totalCost)
     s.totalWeight += a.weightAfter - a.weightBefore
     s.availableWeight += a.weightAfter - a.weightBefore
   }

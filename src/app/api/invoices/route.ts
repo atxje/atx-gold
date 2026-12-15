@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { parsePurchaseDate } from "@/lib/purchase-date"
 import { WeightUnit } from "@/generated/prisma/client"
 import { nextInvoiceNumber, TX_OPTIONS } from "@/lib/doc-numbers"
 import { avgCostPerUnit } from "@/lib/inventory-cost"
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
           buyerEmail: buyerEmail || null,
           buyerPhone: buyerPhone || null,
           buyerAddress: buyerAddress || null,
-          date: date ? new Date(date) : new Date(),
+          date: date ? parsePurchaseDate(date) : new Date(),
           totalAmount,
           notes: notes || null,
           items: {

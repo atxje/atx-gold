@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { REMOVAL_REASONS, REMOVED } from "@/lib/inventory-adjustments"
 import { TX_OPTIONS } from "@/lib/doc-numbers"
+import { memoHolds } from "@/lib/memo-holds"
 
 // POST /api/inventory/[id]/remove — admin-only: take whatever is left of an
 // item out of inventory (lost, stolen, not real, logged twice …). On-hand
@@ -38,7 +39,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!item) throw new RemoveError("Item not found")
 
       const onHand = round(item.totalWeight - item.soldWeight)
-      if (item.status === "OUT_ON_MEMO" || round(onHand - item.availableWeight) > 0.0005) {
+      const onMemo = (await memoHolds([id], tx)).get(id)
+      if ((onMemo?.lines ?? 0) > 0 || round(onHand - item.availableWeight) > 0.0005) {
         throw new RemoveError("Part of this item is out on memo. Return or convert the memo first, then remove it.")
       }
       if (onHand <= 0.0005 && item.quantity === 0 && item.totalCost <= 0.005) {

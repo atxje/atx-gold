@@ -827,7 +827,7 @@ export default function ReportsPage() {
                         const profit = inv.totalAmount - cost
                         return (
                           <tr key={inv.id} className="hover:bg-gray-50">
-                            <td className="px-4 py-3 text-sm">{new Date(inv.date).toLocaleDateString()}</td>
+                            <td className="px-4 py-3 text-sm">{formatPurchaseDate(inv.date, "M/d/yyyy")}</td>
                             <td className="px-4 py-3 text-sm text-blue-600">
                               <a href={`/documents/invoices/${inv.id}`}>{inv.invoiceNumber}</a>
                             </td>
@@ -928,7 +928,7 @@ export default function ReportsPage() {
                         const cost = inv.items.reduce((s, i) => s + i.costBasis, 0)
                         return (
                           <tr key={inv.id} className="hover:bg-gray-50">
-                            <td className="px-4 py-3 text-sm">{new Date(inv.date).toLocaleDateString()}</td>
+                            <td className="px-4 py-3 text-sm">{formatPurchaseDate(inv.date, "M/d/yyyy")}</td>
                             <td className="px-4 py-3 text-sm text-purple-600">
                               <a href={`/documents/invoices/${inv.id}`}>{inv.invoiceNumber}</a>
                             </td>

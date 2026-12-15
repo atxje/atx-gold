@@ -42,6 +42,8 @@ interface InventoryItem {
   soldValue: number
   totalProfit: number
   status: "ON_STOCK" | "OUT_ON_MEMO"
+  memoWeight?: number
+  memoQuantity?: number
   quantity: number
   // Admin-only: weight / quantity corrections with their reasons
   adjustments?: {
@@ -185,7 +187,6 @@ export default function InventoryItemPage() {
 
   const [item, setItem] = useState<InventoryItem | null>(null)
   const [loading, setLoading] = useState(true)
-  const [updatingStatus, setUpdatingStatus] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>("date")
   const [sortDir, setSortDir] = useState<SortDir>("desc")
   const [filterType, setFilterType] = useState<TxType | "All" | "Transfer">("All")
@@ -369,22 +370,6 @@ export default function InventoryItemPage() {
     }
   }
 
-  async function toggleStatus() {
-    if (!item) return
-    const newStatus = item.status === "ON_STOCK" ? "OUT_ON_MEMO" : "ON_STOCK"
-    setUpdatingStatus(true)
-    try {
-      const res = await fetch(`/api/inventory/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      })
-      if (res.ok) setItem({ ...item, status: newStatus })
-    } finally {
-      setUpdatingStatus(false)
-    }
-  }
-
   const transactions = useMemo<Transaction[]>(() => {
     if (!item) return []
     const txs: Transaction[] = []
@@ -512,10 +497,9 @@ export default function InventoryItemPage() {
                   Edit
                 </button>
               )}
-              <button onClick={toggleStatus} disabled={updatingStatus}
-                className={`px-4 py-2 rounded-full text-sm font-medium disabled:opacity-50 ${item.status === "ON_STOCK" ? "bg-green-100 text-green-800 hover:bg-green-200" : "bg-amber-100 text-amber-800 hover:bg-amber-200"}`}>
+              <span className={`px-4 py-2 rounded-full text-sm font-medium ${item.status === "ON_STOCK" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
                 {item.status === "ON_STOCK" ? "On Stock" : "Out on Memo"}
-              </button>
+              </span>
             </div>
           </div>
 
@@ -526,7 +510,14 @@ export default function InventoryItemPage() {
             </div>
             <div className="bg-blue-50 rounded-lg p-4">
               <div className="text-lg font-bold text-blue-700">{item.availableWeight.toFixed(3)} {unit}</div>
-              <div className="text-xs text-gray-500 mt-1">Available</div>
+              <div className="text-xs text-gray-500 mt-1">
+                Available
+                {((item.memoWeight ?? 0) > 0.0005 || (item.memoQuantity ?? 0) > 0) && (
+                  <span className="text-amber-700">
+                    {" · "}{[(item.memoQuantity ?? 0) > 0 ? `${item.memoQuantity} pc` : "", (item.memoWeight ?? 0) > 0.0005 ? `${Math.round((item.memoWeight ?? 0) * 1000) / 1000} ${unit}` : ""].filter(Boolean).join(", ")} on memo
+                  </span>
+                )}
+              </div>
             </div>
             <div className="bg-amber-50 rounded-lg p-4">
               <div className="text-lg font-bold text-amber-700">${item.totalCost.toLocaleString("en-US", { minimumFractionDigits: 2 })}</div>
@@ -925,7 +916,7 @@ export default function InventoryItemPage() {
                       className="hover:bg-gray-50 cursor-pointer"
                       onClick={() => router.push(tx.docRoute)}>
                       <td className="px-4 py-3 text-sm text-gray-500 whitespace-nowrap">
-                        {tx.type === "Purchase" ? formatPurchaseDate(tx.date) : format(new Date(tx.date), "MMM d, yyyy")}
+                        {tx.type === "Purchase" || tx.type === "Invoice" || tx.type === "Memo" ? formatPurchaseDate(tx.date) : format(new Date(tx.date), "MMM d, yyyy")}
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${typeColors[tx.type]}`}>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { memoHolds, withMemoHold } from "@/lib/memo-holds"
 import { InventoryStatus } from "@/generated/prisma/client"
 import { recalcGrossProfitForInventoryItem } from "@/lib/compensation"
 import { applyOverpayFlagForInventoryItem, stripOverpay } from "@/lib/overpay"
@@ -67,11 +68,14 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
 
+  // What's out on memo right now, and the status that follows from it
+  const held = withMemoHold(item, await memoHolds([id]))
+
   // Overpay flags on purchases are admin-only — strip them for everyone else
   if (session.user.role !== "ADMIN") {
-    return NextResponse.json({ ...item, purchases: item.purchases.map(stripOverpay) })
+    return NextResponse.json({ ...held, purchases: item.purchases.map(stripOverpay) })
   }
-  return NextResponse.json(item)
+  return NextResponse.json(held)
 }
 
 export async function PATCH(

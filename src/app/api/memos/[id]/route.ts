@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { TX_OPTIONS } from "@/lib/doc-numbers"
 import { parsePurchaseDate } from "@/lib/purchase-date"
+import { piecesAvailable } from "@/lib/memo-holds"
 
 class MemoError extends Error {}
 
@@ -68,6 +69,14 @@ export async function PATCH(
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // Pieces free per item before this edit (see the check further down)
+      const freeBefore = new Map<string, number>()
+      for (const invId of new Set<string>(memo.items.map(i => i.inventoryItemId))) {
+        const inv = await tx.inventoryItem.findUnique({ where: { id: invId } })
+        const free = inv ? await piecesAvailable(tx, inv) : null
+        if (free !== null) freeBefore.set(invId, free)
+      }
+
       // Delete removed items and reverse inventory effects
       if (removeItemIds?.length) {
         for (const itemId of removeItemIds) {
@@ -150,6 +159,19 @@ export async function PATCH(
           where: { id: item.inventoryItemId },
           data: { availableWeight: { decrement: item.weight } },
         })
+      }
+
+      // Pieces: after all the changes, no item may have more pieces out on
+      // active memos than it has
+      const touched = await tx.memoItem.findMany({ where: { memoId: id, status: "ACTIVE" }, select: { inventoryItemId: true } })
+      for (const invId of new Set<string>(touched.map(t => t.inventoryItemId))) {
+        const inv = await tx.inventoryItem.findUnique({ where: { id: invId } })
+        if (!inv) continue
+        const free = await piecesAvailable(tx, inv)
+        // Only refuse if this edit made it worse (older memos may already be over)
+        if (free !== null && free < 0 && free < (freeBefore.get(invId) ?? 0)) {
+          throw new MemoError(`"${inv.name}" doesn't have that many pieces — ${-free} too many are out on memo`)
+        }
       }
 
       // Recalculate total from all current items

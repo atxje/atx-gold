@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { memoHolds, withMemoHold } from "@/lib/memo-holds"
 
 export async function GET() {
   const session = await auth()
@@ -20,5 +21,7 @@ export async function GET() {
     orderBy: { updatedAt: "desc" },
   })
 
-  return NextResponse.json(items)
+  // Add what's out on memo, and the status that follows from it
+  const holds = await memoHolds()
+  return NextResponse.json(items.map(i => withMemoHold(i, holds)))
 }

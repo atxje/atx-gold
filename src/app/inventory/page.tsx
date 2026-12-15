@@ -52,6 +52,8 @@ interface InventoryItem {
   askingPrice: number
   quantity: number
   status: "ON_STOCK" | "OUT_ON_MEMO"
+  memoWeight?: number   // out on active memos right now
+  memoQuantity?: number
   purchases: { id: string }[]
   diamondDetails: DiamondDetails | null
   jewelryDetails: JewelryDetails | null
@@ -112,7 +114,6 @@ export default function InventoryPage() {
   const router = useRouter()
   const [items, setItems] = useState<InventoryItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [updatingStatus, setUpdatingStatus] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editingAsk, setEditingAsk] = useState<string | null>(null)
   const [askValue, setAskValue] = useState("")
@@ -239,21 +240,6 @@ export default function InventoryPage() {
     const res = await fetch("/api/inventory")
     if (res.ok) setItems(await res.json())
     setLoading(false)
-  }
-
-  async function toggleStatus(item: InventoryItem) {
-    const newStatus = item.status === "ON_STOCK" ? "OUT_ON_MEMO" : "ON_STOCK"
-    setUpdatingStatus(item.id)
-    try {
-      const res = await fetch(`/api/inventory/${item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      })
-      if (res.ok) setItems(items.map(i => i.id === item.id ? { ...i, status: newStatus } : i))
-    } finally {
-      setUpdatingStatus(null)
-    }
   }
 
   async function saveAskingPrice(item: InventoryItem) {
@@ -545,14 +531,27 @@ export default function InventoryPage() {
         ) : (
           <div className="space-y-6">
             {(() => {
-              const statusBtn = (item: InventoryItem) => (
-                <button onClick={() => toggleStatus(item)} disabled={updatingStatus === item.id}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors disabled:opacity-50 ${
-                    item.status === "ON_STOCK" ? "bg-green-100 text-green-800 hover:bg-green-200" : "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                  }`}>
-                  {item.status === "ON_STOCK" ? "On Stock" : "Out on Memo"}
-                </button>
-              )
+              // Status follows the memos: nothing left here → "Out on Memo";
+              // part of it out → "On Stock" with what's out shown underneath
+              const statusBtn = (item: InventoryItem) => {
+                const u = unitLabels[item.weightUnit] || "g"
+                const out = [
+                  (item.memoQuantity ?? 0) > 0 ? `${item.memoQuantity} pc` : "",
+                  (item.memoWeight ?? 0) > 0.0005 ? `${Math.round((item.memoWeight ?? 0) * 1000) / 1000} ${u}` : "",
+                ].filter(Boolean).join(" · ")
+                return (
+                  <div className="inline-flex flex-col items-center">
+                    <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
+                      item.status === "ON_STOCK" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"
+                    }`}>
+                      {item.status === "ON_STOCK" ? "On Stock" : "Out on Memo"}
+                    </span>
+                    {item.status === "ON_STOCK" && out && (
+                      <span className="mt-0.5 text-[11px] text-amber-700 whitespace-nowrap">{out} on memo</span>
+                    )}
+                  </div>
+                )
+              }
               const itemCheckbox = (item: InventoryItem) => (
                 <input type="checkbox" checked={selected.has(item.id)}
                   onChange={() => toggleSelect(item.id)} onClick={e => e.stopPropagation()}

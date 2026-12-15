@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { parsePurchaseDate } from "@/lib/purchase-date"
 import { TX_OPTIONS } from "@/lib/doc-numbers"
 import { avgCostPerUnit } from "@/lib/inventory-cost"
 
@@ -189,7 +190,7 @@ export async function PATCH(
         where: { id },
         data: {
           buyerName, buyerEmail, buyerPhone, buyerAddress, notes,
-          date: date ? new Date(date) : undefined,
+          date: date ? parsePurchaseDate(date) : undefined,
           totalAmount: recalcTotal,
         },
         include: { items: { include: { inventoryItem: { select: { id: true, name: true, weightUnit: true } } } } },

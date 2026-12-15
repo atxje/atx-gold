@@ -20,6 +20,7 @@ interface InventoryItem {
   totalWeight: number
   soldWeight?: number // on hand = totalWeight − soldWeight
   quantity: number
+  memoQuantity?: number // pieces already out on active memos
   itemCode?: string | null
   category?: string
   diamondDetails?: { shape?: string; caratWeight?: number; color?: string; clarity?: string; lab?: string; certNumber?: string } | null
@@ -37,6 +38,7 @@ interface LineItem {
   id: number
   dbId?: string
   dbWeight?: number
+  dbQuantity?: number // pieces this saved line already holds (editing)
   section?: "regular" | "diamond" | "jewelry"
   inventoryItemId: string
   description: string
@@ -63,6 +65,9 @@ const ALL_COLUMNS: ColDef[] = [
 
 const STORAGE_KEY = "memo-columns"
 const unitLabels: Record<string, string> = { GRAM: "g", TROY_OZ: "oz", CARAT: "ct" }
+
+// Pieces of an item still free to go out (what's on other memos is excluded)
+const piecesFree = (inv: { quantity: number; memoQuantity?: number }) => Math.max(0, inv.quantity - (inv.memoQuantity ?? 0))
 
 function newItem(id: number): LineItem {
   return { id, inventoryItemId: "", description: "", quantity: "", weight: "", pricePerUnit: "", totalValue: "", lastEdited: "totalValue" }
@@ -146,7 +151,7 @@ function NewMemoContent() {
           setReturnDate(purchaseDateKey(memo.returnDate))
           setNotes(memo.notes || "")
           setMemoNumber(memo.memoNumber)
-          const rows: LineItem[] = memo.items.map((item: { id: string; inventoryItemId: string; description: string; quantity?: number; weight: number; pricePerUnit: number; totalValue: number; inventoryItem?: { totalCost: number; totalWeight: number; soldWeight?: number } }, i: number) => {
+          const rows: LineItem[] = memo.items.map((item: { id: string; inventoryItemId: string; description: string; status?: string; quantity?: number; weight: number; pricePerUnit: number; totalValue: number; inventoryItem?: { totalCost: number; totalWeight: number; soldWeight?: number } }, i: number) => {
             const invFromMemo = item.inventoryItem
             const invFromList = inv.find(x => x.id === item.inventoryItemId)
             // Average cost of what's still on hand (sold weight has already left totalCost)
@@ -161,6 +166,7 @@ function NewMemoContent() {
               id: i + 1,
               dbId: item.id,
               dbWeight: item.weight,
+              dbQuantity: item.status === "ACTIVE" || !item.status ? (item.quantity ?? 0) : 0,
               section,
               inventoryItemId: item.inventoryItemId,
               description: item.description,
@@ -180,7 +186,7 @@ function NewMemoContent() {
           const rows = preselectedIds.map((id, i) => {
             const item = (inv as InventoryItem[]).find((x: InventoryItem) => x.id === id)
             if (!item) return null
-            return { id: i + 1, inventoryItemId: id, description: item.name, quantity: item.quantity > 0 ? item.quantity.toString() : "", weight: item.availableWeight.toString(), pricePerUnit: "", totalValue: "", lastEdited: "totalValue" as const }
+            return { id: i + 1, inventoryItemId: id, description: item.name, quantity: piecesFree(item) > 0 ? piecesFree(item).toString() : "", weight: item.availableWeight.toString(), pricePerUnit: "", totalValue: "", lastEdited: "totalValue" as const }
           }).filter((r): r is NonNullable<typeof r> => r !== null)
           setLineItems(rows)
           setNextId(rows.length + 1)
@@ -271,7 +277,7 @@ function NewMemoContent() {
         section,
         inventoryItemId: invId,
         description: inv.name,
-        quantity: inv.quantity > 0 ? inv.quantity.toString() : "",
+        quantity: piecesFree(inv) > 0 ? piecesFree(inv).toString() : "",
         weight: inv.availableWeight.toString(),
       })
     }
@@ -294,7 +300,7 @@ function NewMemoContent() {
       if (field === "inventoryItemId") {
         const inv = inventory.find(i => i.id === value)
         updated.description = inv?.name || ""
-        updated.quantity = inv ? (inv.quantity > 0 ? inv.quantity.toString() : "") : ""
+        updated.quantity = inv ? (piecesFree(inv) > 0 ? piecesFree(inv).toString() : "") : ""
         updated.weight = inv ? inv.availableWeight.toString() : ""
         updated.pricePerUnit = ""
         updated.totalValue = ""
@@ -346,6 +352,15 @@ function NewMemoContent() {
         if (hasWeight ? !(w > 0) : !(w >= 0) && item.weight !== "") throw new Error(`Enter the weight going out for "${label}"`)
         if (!(parseFloat(item.totalValue) > 0)) throw new Error(`Enter the memo value for "${label}"`)
         requested.set(item.inventoryItemId, (requested.get(item.inventoryItemId) ?? 0) + (w || 0) - (item.dbWeight ?? 0))
+      }
+      // Pieces: can't send out more than are here (pieces on other memos don't count)
+      for (const invId of requested.keys()) {
+        const inv = inventory.find(i => i.id === invId)
+        if (!inv || inv.quantity <= 0) continue
+        const mine = rows.filter(r => r.inventoryItemId === invId)
+        const asked = mine.reduce((s, r) => s + (parseInt(r.quantity) || 0), 0)
+        const free = piecesFree(inv) + mine.reduce((s, r) => s + (r.dbQuantity ?? 0), 0)
+        if (asked > free) throw new Error(`"${inv.name}" only has ${free} piece(s) available`)
       }
       for (const [invId, extra] of requested) {
         const inv = inventory.find(i => i.id === invId)

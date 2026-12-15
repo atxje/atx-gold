@@ -170,7 +170,7 @@ export default function DocumentsPage() {
                       {invoices.map(inv => (
                         <tr key={inv.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => router.push(`/documents/invoices/${inv.id}`)}>
                           <td className="px-6 py-4 text-sm font-semibold text-blue-600">{inv.invoiceNumber}</td>
-                          <td className="px-6 py-4 text-sm text-gray-500">{format(new Date(inv.date), "MMM d, yyyy")}</td>
+                          <td className="px-6 py-4 text-sm text-gray-500">{formatPurchaseDate(inv.date)}</td>
                           <td className="px-6 py-4 text-sm font-medium text-gray-900">{inv.buyerName}</td>
                           <td className="px-6 py-4 text-sm text-gray-500 text-right">{inv.items.length}</td>
                           <td className="px-6 py-4 text-sm font-bold text-green-600 text-right">${inv.totalAmount.toFixed(2)}</td>
@@ -205,7 +205,7 @@ export default function DocumentsPage() {
                       {transfers.map(trn => (
                         <tr key={trn.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => router.push(`/documents/invoices/${trn.id}`)}>
                           <td className="px-6 py-4 text-sm font-semibold text-purple-600">{trn.invoiceNumber}</td>
-                          <td className="px-6 py-4 text-sm text-gray-500">{format(new Date(trn.date), "MMM d, yyyy")}</td>
+                          <td className="px-6 py-4 text-sm text-gray-500">{formatPurchaseDate(trn.date)}</td>
                           <td className="px-6 py-4 text-sm font-medium text-gray-900">{trn.buyerName}</td>
                           <td className="px-6 py-4 text-sm text-gray-500 text-right">{trn.items.length}</td>
                           <td className="px-6 py-4 text-sm font-bold text-purple-600 text-right">${trn.totalAmount.toFixed(2)}</td>

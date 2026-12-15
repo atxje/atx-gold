@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { WeightUnit } from "@/generated/prisma/client"
 import { nextMemoNumber, TX_OPTIONS } from "@/lib/doc-numbers"
 import { parsePurchaseDate } from "@/lib/purchase-date"
+import { piecesAvailable } from "@/lib/memo-holds"
 
 class MemoError extends Error {}
 
@@ -55,6 +56,13 @@ export async function POST(request: Request) {
         if (!inv) throw new MemoError("One of the items is no longer in inventory")
         if (item.weight > inv.availableWeight + 0.0001) {
           throw new MemoError(`"${inv.name}" only has ${Math.round(inv.availableWeight * 1000) / 1000} available`)
+        }
+        // Pieces: everything this memo asks for of the item, against what isn't already out
+        const free = await piecesAvailable(tx, inv)
+        const asked = (items as { inventoryItemId: string; quantity?: number }[])
+          .filter(i => i.inventoryItemId === inv.id).reduce((s, i) => s + (i.quantity ?? 0), 0)
+        if (free !== null && asked > free) {
+          throw new MemoError(`"${inv.name}" only has ${Math.max(0, free)} piece(s) available`)
         }
         await tx.inventoryItem.update({
           where: { id: item.inventoryItemId },

@@ -8,6 +8,7 @@ import { PageNav } from "@/components/page-nav"
 import { arrowNav } from "@/lib/table-nav"
 import { InventoryPickerModal } from "@/components/inventory-picker"
 import { Select } from "@/components/select"
+import { todayInputValue, purchaseDateKey } from "@/lib/purchase-date"
 
 interface InventoryItem {
   id: string
@@ -117,7 +118,7 @@ function NewInvoiceContent() {
   const [buyerEmail, setBuyerEmail] = useState(searchParams.get("buyerEmail") || "")
   const [buyerPhone, setBuyerPhone] = useState(searchParams.get("buyerPhone") || "")
   const [buyerAddress, setBuyerAddress] = useState("")
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0])
+  const [date, setDate] = useState(todayInputValue)
   const [notes, setNotes] = useState("")
   const [invoiceNumber, setInvoiceNumber] = useState("")
   const [lineItems, setLineItems] = useState<LineItem[]>([newItem(1)])
@@ -161,7 +162,7 @@ function NewInvoiceContent() {
           setBuyerEmail(invoice.buyerEmail || "")
           setBuyerPhone(invoice.buyerPhone || "")
           setBuyerAddress(invoice.buyerAddress || "")
-          setDate(new Date(invoice.date).toISOString().split("T")[0])
+          setDate(purchaseDateKey(invoice.date))
           setNotes(invoice.notes || "")
           setInvoiceNumber(invoice.invoiceNumber)
           const rows: LineItem[] = invoice.items.map((item: { id: string; inventoryItemId: string; description: string; quantity?: number; weight: number; pricePerUnit: number; totalPrice: number; costBasis?: number }, i: number) => {

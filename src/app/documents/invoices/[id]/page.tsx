@@ -6,7 +6,7 @@ import { useRouter, useParams } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { PageNav } from "@/components/page-nav"
 import { BUSINESS } from "@/lib/business"
-import { format } from "date-fns"
+import { formatPurchaseDate, purchaseDateKey } from "@/lib/purchase-date"
 
 interface InvoiceItem {
   id: string
@@ -77,7 +77,7 @@ export default function InvoicePage() {
     setEditEmail(invoice.buyerEmail || "")
     setEditPhone(invoice.buyerPhone || "")
     setEditAddress(invoice.buyerAddress || "")
-    setEditDate(new Date(invoice.date).toISOString().split("T")[0])
+    setEditDate(purchaseDateKey(invoice.date))
     setEditNotes(invoice.notes || "")
     setEditItems(invoice.items.map(i => ({
       id: i.id, description: i.description,
@@ -216,7 +216,7 @@ export default function InvoicePage() {
               <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
                 className="mt-1 px-2 py-1 border border-gray-300 rounded text-sm text-right focus:outline-none focus:ring-blue-500 print:hidden" />
             ) : (
-              <p className="text-sm text-gray-500 mt-1">{format(new Date(invoice.date), "MMMM d, yyyy")}</p>
+              <p className="text-sm text-gray-500 mt-1">{formatPurchaseDate(invoice.date, "MMMM d, yyyy")}</p>
             )}
           </div>
         </div>

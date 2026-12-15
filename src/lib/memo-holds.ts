@@ -24,12 +24,15 @@ export async function memoHolds(inventoryItemIds?: string[], db: Db = prisma): P
 
 // "Out on memo" = something of it is on an active memo and nothing is left
 // here to sell. Part out → still on stock (the amounts out are shown beside it).
-export function withMemoHold<T extends { id: string; availableWeight: number; quantity: number }>(
+export function withMemoHold<T extends { id: string; totalWeight: number; soldWeight: number; availableWeight: number; quantity: number }>(
   item: T, holds: Map<string, MemoHold>
 ) {
   const h = holds.get(item.id) ?? NONE
-  const piecesLeft = item.quantity - h.quantity
-  const nothingLeft = item.availableWeight <= 0.0005 && (item.quantity === 0 || piecesLeft <= 0)
+  // Items with weight go by weight; weightless ones (e.g. watches) by pieces
+  const hasWeight = item.totalWeight - item.soldWeight > 0.0005
+  const nothingLeft = hasWeight
+    ? item.availableWeight <= 0.0005
+    : item.quantity === 0 || item.quantity - h.quantity <= 0
   return {
     ...item,
     memoWeight: h.weight,

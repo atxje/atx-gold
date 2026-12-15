@@ -6,7 +6,7 @@ import { useRouter, useParams } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { PageNav } from "@/components/page-nav"
 import { BUSINESS } from "@/lib/business"
-import { format } from "date-fns"
+import { formatPurchaseDate, purchaseDateKey } from "@/lib/purchase-date"
 
 interface MemoItem {
   id: string
@@ -145,7 +145,7 @@ export default function MemoPage() {
     setEditName(memo.customerName)
     setEditPhone(memo.customerPhone || "")
     setEditEmail(memo.customerEmail || "")
-    setEditReturnDate(new Date(memo.returnDate).toISOString().split("T")[0])
+    setEditReturnDate(purchaseDateKey(memo.returnDate))
     setEditNotes(memo.notes || "")
     setEditItems(memo.items.map(i => ({
       id: i.id, description: i.description,
@@ -280,8 +280,8 @@ export default function MemoPage() {
           <div className="text-right">
             <h2 className="text-3xl font-bold text-gray-800">MEMO</h2>
             <p className="text-lg font-semibold text-blue-600 mt-1">{memo.memoNumber}</p>
-            <p className="text-sm text-gray-500 mt-1">Date: {format(new Date(memo.memoDate), "MMMM d, yyyy")}</p>
-            <p className="text-sm text-gray-500">Return by: {format(new Date(memo.returnDate), "MMMM d, yyyy")}</p>
+            <p className="text-sm text-gray-500 mt-1">Date: {formatPurchaseDate(memo.memoDate, "MMMM d, yyyy")}</p>
+            <p className="text-sm text-gray-500">Return by: {formatPurchaseDate(memo.returnDate, "MMMM d, yyyy")}</p>
             <span className={`inline-block mt-2 px-2 py-1 rounded-full text-xs font-medium print:hidden ${statusColors[memo.status]}`}>
               {memo.status}
             </span>

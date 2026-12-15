@@ -357,9 +357,15 @@ function NewInvoiceContent() {
     setError("")
     setLoading(true)
     try {
-      for (const item of lineItems) {
-        if (!item.inventoryItemId || !item.weight || !item.totalPrice) throw new Error("Fill in all required item fields")
+      // Empty rows (no item picked) are ignored — e.g. the blank row in "Items"
+      // when only jewelry or diamonds are being sold
+      const rows = lineItems.filter(i => i.inventoryItemId)
+      if (rows.length === 0 && !editId) throw new Error('Add at least one item — use "+ Add from Inventory"')
+      for (const item of rows) {
         const inv = inventory.find(i => i.id === item.inventoryItemId)
+        const label = inv?.name || item.description || "an item"
+        if (!item.weight) throw new Error(`Enter the weight for "${label}"`)
+        if (!item.totalPrice) throw new Error(`Enter the price for "${label}"`)
         // Skip weight check when converting from memo — API restores availableWeight before decrementing
         if (inv && !memoItemIds.length) {
           // When editing, the item's original weight is already deducted from availableWeight, so add it back for comparison
@@ -414,7 +420,7 @@ function NewInvoiceContent() {
             buyerName, buyerEmail, buyerPhone, buyerAddress, date, notes,
             invoiceType: isTransfer ? "TRANSFER" : "SALE",
             memoItemIds: memoItemIds.length ? memoItemIds : undefined,
-            items: lineItems.map(item => {
+            items: rows.map(item => {
               const inv = inventory.find(i => i.id === item.inventoryItemId)
               return {
                 inventoryItemId: item.inventoryItemId,
@@ -434,6 +440,7 @@ function NewInvoiceContent() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong")
+      window.scrollTo({ top: 0, behavior: "smooth" }) // the message is at the top of the form
     } finally {
       setLoading(false)
     }
@@ -507,7 +514,7 @@ function NewInvoiceContent() {
               )}
               {col.key === "weight" && (
                 <div className="flex items-center gap-1 min-w-[100px]">
-                  <input type="number" step="0.0001" required placeholder="0.000" value={item.weight}
+                  <input type="number" step="0.0001" placeholder="0.000" value={item.weight}
                     onChange={e => updateItem(item.id, "weight", e.target.value)}
                     className={numInputClass} {...tabProps("weight")} />
                   <span className="text-xs text-gray-400 whitespace-nowrap">{unit}</span>
@@ -525,7 +532,7 @@ function NewInvoiceContent() {
               {col.key === "totalPrice" && (
                 <div className="flex items-center gap-0.5 min-w-[100px]">
                   <span className="text-gray-400 text-sm">$</span>
-                  <input type="number" step="0.01" required placeholder="0.00" value={item.totalPrice}
+                  <input type="number" step="0.01" placeholder="0.00" value={item.totalPrice}
                     onChange={e => updateItem(item.id, "totalPrice", e.target.value)}
                     className={numInputClass + " font-medium"} {...tabProps("totalPrice")} />
                 </div>

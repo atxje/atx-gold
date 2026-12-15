@@ -2,6 +2,9 @@ import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { TX_OPTIONS } from "@/lib/doc-numbers"
+import { parsePurchaseDate } from "@/lib/purchase-date"
+
+class MemoError extends Error {}
 
 export async function GET(
   request: Request,
@@ -108,6 +111,12 @@ export async function PATCH(
         })
 
         // Memo holds weight: if an active line's weight changes, adjust availableWeight
+        if (weightDelta > 0 && existing.status === "ACTIVE") {
+          const inv = await tx.inventoryItem.findUnique({ where: { id: existing.inventoryItemId } })
+          if (inv && weightDelta > inv.availableWeight + 0.0001) {
+            throw new MemoError(`"${inv.name}" only has ${Math.round((inv.availableWeight + existing.weight) * 1000) / 1000} available`)
+          }
+        }
         if (weightDelta !== 0 && existing.status === "ACTIVE") {
           await tx.inventoryItem.update({
             where: { id: existing.inventoryItemId },
@@ -119,7 +128,10 @@ export async function PATCH(
       // Add new items to existing memo
       for (const item of newItems ?? []) {
         const invItem = await tx.inventoryItem.findUnique({ where: { id: item.inventoryItemId } })
-        if (!invItem) throw new Error(`Inventory item not found: ${item.inventoryItemId}`)
+        if (!invItem) throw new MemoError("One of the items is no longer in inventory")
+        if (!(item.weight >= 0) || item.weight > invItem.availableWeight + 0.0001) {
+          throw new MemoError(`"${invItem.name}" only has ${Math.round(invItem.availableWeight * 1000) / 1000} available`)
+        }
 
         await tx.memoItem.create({
           data: {
@@ -150,7 +162,7 @@ export async function PATCH(
           customerName: customerName ?? memo.customerName,
           customerEmail: customerEmail ?? memo.customerEmail,
           customerPhone: customerPhone ?? memo.customerPhone,
-          returnDate: returnDate ? new Date(returnDate) : memo.returnDate,
+          returnDate: returnDate ? parsePurchaseDate(returnDate) : memo.returnDate,
           notes: notes ?? memo.notes,
           totalValue: recalcTotal,
         },
@@ -162,6 +174,7 @@ export async function PATCH(
     if ("deleted" in result) return NextResponse.json({ deleted: true })
     return NextResponse.json(result.updated)
   } catch (error) {
+    if (error instanceof MemoError) return NextResponse.json({ error: error.message }, { status: 400 })
     console.error("Error updating memo:", error)
     return NextResponse.json(
       { error: "Failed to save memo changes — nothing was changed. Please try again." },

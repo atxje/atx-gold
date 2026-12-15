@@ -8,6 +8,8 @@ import { Navbar } from "@/components/navbar"
 import { PageNav } from "@/components/page-nav"
 import { InventoryPickerModal } from "@/components/inventory-picker"
 import { Select } from "@/components/select"
+import { addDays, format } from "date-fns"
+import { todayInputValue, purchaseDateKey } from "@/lib/purchase-date"
 
 interface InventoryItem {
   id: string
@@ -95,14 +97,13 @@ function NewMemoContent() {
   const [customerEmail, setCustomerEmail] = useState("")
   const [customerPhone, setCustomerPhone] = useState("")
   const [originalDbIds, setOriginalDbIds] = useState<string[]>([])
-  const [memoDate, setMemoDate] = useState(new Date().toISOString().split("T")[0])
-  const [returnDate, setReturnDate] = useState(() => {
-    const d = new Date(); d.setDate(d.getDate() + 10); return d.toISOString().split("T")[0]
-  })
+  // Local calendar dates (toISOString would give tomorrow's date in the evening)
+  const [memoDate, setMemoDate] = useState(todayInputValue)
+  const [returnDate, setReturnDate] = useState(() => format(addDays(new Date(), 10), "yyyy-MM-dd"))
   const [memoNumber, setMemoNumber] = useState("")
   const [notes, setNotes] = useState("")
-  const [lineItems, setLineItems] = useState<LineItem[]>([newItem(1)])
-  const [nextId, setNextId] = useState(2)
+  const [lineItems, setLineItems] = useState<LineItem[]>([])
+  const [nextId, setNextId] = useState(1)
   const [visibleCols, setVisibleCols] = useState<Record<string, boolean>>(loadVisibleCols)
   const [showColMenu, setShowColMenu] = useState(false)
   const [hideCost, setHideCost] = useState(false)
@@ -141,8 +142,8 @@ function NewMemoContent() {
           setCustomerName(memo.customerName)
           setCustomerEmail(memo.customerEmail || "")
           setCustomerPhone(memo.customerPhone || "")
-          setMemoDate(new Date(memo.memoDate).toISOString().split("T")[0])
-          setReturnDate(new Date(memo.returnDate).toISOString().split("T")[0])
+          setMemoDate(purchaseDateKey(memo.memoDate))
+          setReturnDate(purchaseDateKey(memo.returnDate))
           setNotes(memo.notes || "")
           setMemoNumber(memo.memoNumber)
           const rows: LineItem[] = memo.items.map((item: { id: string; inventoryItemId: string; description: string; quantity?: number; weight: number; pricePerUnit: number; totalValue: number; inventoryItem?: { totalCost: number; totalWeight: number; soldWeight?: number } }, i: number) => {
@@ -178,9 +179,9 @@ function NewMemoContent() {
         } else if (preselectedIds.length > 0) {
           const rows = preselectedIds.map((id, i) => {
             const item = (inv as InventoryItem[]).find((x: InventoryItem) => x.id === id)
-            if (!item) return newItem(i + 1)
+            if (!item) return null
             return { id: i + 1, inventoryItemId: id, description: item.name, quantity: item.quantity > 0 ? item.quantity.toString() : "", weight: item.availableWeight.toString(), pricePerUnit: "", totalValue: "", lastEdited: "totalValue" as const }
-          })
+          }).filter((r): r is NonNullable<typeof r> => r !== null)
           setLineItems(rows)
           setNextId(rows.length + 1)
           loadedRows = rows
@@ -276,15 +277,14 @@ function NewMemoContent() {
     }
     if (newItems.length > 0) {
       setLineItems(prev => {
-        const hasOnlyEmpty = prev.length === 1 && !prev[0].inventoryItemId && !prev[0].weight && !prev[0].totalValue
-        return hasOnlyEmpty ? newItems : [...prev, ...newItems]
+        return [...prev.filter(r => r.inventoryItemId), ...newItems]
       })
       setNextId(id)
     }
   }
 
   function removeItem(id: number) {
-    if (lineItems.length > 1 || editId) setLineItems(lineItems.filter(i => i.id !== id))
+    setLineItems(lineItems.filter(i => i.id !== id))
   }
 
   function updateItem(id: number, field: keyof LineItem, value: string) {
@@ -330,32 +330,46 @@ function NewMemoContent() {
     setError("")
     setLoading(true)
     try {
-      for (const item of lineItems) {
-        if (!item.inventoryItemId || !item.weight || !item.totalValue) throw new Error("Fill in all required item fields")
+      // Empty rows (no item picked) are simply ignored — e.g. the blank row in
+      // "Items" when only jewelry or diamonds are going out
+      const rows = lineItems.filter(i => i.inventoryItemId)
+      if (rows.length === 0) {
+        if (!editId) throw new Error('Add at least one item — use "+ Add from Inventory"')
+        if (!window.confirm("Removing every item deletes this memo. Continue?")) { setLoading(false); return }
+      }
+      const requested = new Map<string, number>()
+      for (const item of rows) {
         const inv = inventory.find(i => i.id === item.inventoryItemId)
-        if (inv) {
-          // When editing, the item's original weight is already deducted from availableWeight, so add it back for comparison
-          const effectiveAvailable = inv.availableWeight + (item.dbWeight ?? 0)
-          if (parseFloat(item.weight) > effectiveAvailable) {
-            throw new Error(`Weight for "${inv.name}" exceeds available (${effectiveAvailable.toFixed(3)} ${unitLabels[inv.weightUnit]})`)
-          }
+        const label = inv?.name || item.description || "an item"
+        const w = parseFloat(item.weight)
+        const hasWeight = !inv || inv.availableWeight + (item.dbWeight ?? 0) > 0
+        if (hasWeight ? !(w > 0) : !(w >= 0) && item.weight !== "") throw new Error(`Enter the weight going out for "${label}"`)
+        if (!(parseFloat(item.totalValue) > 0)) throw new Error(`Enter the memo value for "${label}"`)
+        requested.set(item.inventoryItemId, (requested.get(item.inventoryItemId) ?? 0) + (w || 0) - (item.dbWeight ?? 0))
+      }
+      for (const [invId, extra] of requested) {
+        const inv = inventory.find(i => i.id === invId)
+        // When editing, a line's saved weight is already held, so only the increase counts
+        if (inv && extra > inv.availableWeight + 0.0001) {
+          const max = inv.availableWeight + rows.filter(r => r.inventoryItemId === invId).reduce((s, r) => s + (r.dbWeight ?? 0), 0)
+          throw new Error(`"${inv.name}" only has ${max.toFixed(3)} ${unitLabels[inv.weightUnit] || "g"} available`)
         }
       }
       if (editId) {
-        const keptDbIds = lineItems.filter(i => i.dbId).map(i => i.dbId!)
+        const keptDbIds = rows.filter(i => i.dbId).map(i => i.dbId!)
         const removedIds = originalDbIds.filter(id => !keptDbIds.includes(id))
-        const newLineItems = lineItems.filter(i => !i.dbId && i.inventoryItemId && i.weight && i.totalValue)
+        const newLineItems = rows.filter(i => !i.dbId)
         const res = await fetch(`/api/memos/${editId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             customerName, customerEmail, customerPhone, returnDate, notes,
             removeItemIds: removedIds.length > 0 ? removedIds : undefined,
-            items: lineItems.filter(i => i.dbId).map(item => ({
+            items: rows.filter(i => i.dbId).map(item => ({
               id: item.dbId,
               description: item.description,
               quantity: parseInt(item.quantity) || 0,
-              weight: parseFloat(item.weight),
+              weight: parseFloat(item.weight) || 0,
               pricePerUnit: parseFloat(item.pricePerUnit) || 0,
               totalValue: parseFloat(item.totalValue),
             })),
@@ -365,7 +379,7 @@ function NewMemoContent() {
                 inventoryItemId: item.inventoryItemId,
                 description: item.description,
                 quantity: parseInt(item.quantity) || 0,
-                weight: parseFloat(item.weight),
+                weight: parseFloat(item.weight) || 0,
                 weightUnit: inv?.weightUnit || "GRAM",
                 pricePerUnit: parseFloat(item.pricePerUnit) || 0,
                 totalValue: parseFloat(item.totalValue),
@@ -384,13 +398,13 @@ function NewMemoContent() {
           body: JSON.stringify({
             customerId: selectedCustomerId || null,
             customerName, customerEmail, customerPhone, memoDate, returnDate, notes,
-            items: lineItems.map(item => {
+            items: rows.map(item => {
               const inv = inventory.find(i => i.id === item.inventoryItemId)
               return {
                 inventoryItemId: item.inventoryItemId,
                 description: item.description,
                 quantity: parseInt(item.quantity) || 0,
-                weight: parseFloat(item.weight),
+                weight: parseFloat(item.weight) || 0,
                 weightUnit: inv?.weightUnit || "GRAM",
                 pricePerUnit: parseFloat(item.pricePerUnit) || 0,
                 totalValue: parseFloat(item.totalValue),
@@ -404,6 +418,7 @@ function NewMemoContent() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong")
+      window.scrollTo({ top: 0, behavior: "smooth" }) // the message is at the top of the form
     } finally {
       setLoading(false)
     }
@@ -438,20 +453,22 @@ function NewMemoContent() {
     return !!inv?.jewelryDetails
   })
 
-  function renderTableRows(items: LineItem[], sectionItems: LineItem[], sectionAddFn: () => void, tbodyRef: React.RefObject<HTMLTableSectionElement | null>) {
+  function renderTableRows(items: LineItem[], section: "regular" | "diamond" | "jewelry") {
+    if (items.length === 0) {
+      return (
+        <tr>
+          <td colSpan={visibleDefs.length + 1} className="px-4 py-5 text-center text-sm text-gray-400">
+            Nothing here yet —{" "}
+            <button type="button" onClick={() => setPickerOpen(section)} className="text-blue-600 hover:underline">add from inventory</button>
+          </td>
+        </tr>
+      )
+    }
     return items.map(item => {
       const inv = inventory.find(i => i.id === item.inventoryItemId)
       const unit = inv ? unitLabels[inv.weightUnit] || "g" : "g"
-      const isLastRow = item.id === sectionItems[sectionItems.length - 1]?.id
-      const editableKeys = ["item", "description", "quantity", "weight", "pricePerUnit", "totalValue"]
-      const lastColKey = [...visibleDefs].reverse().find(c => editableKeys.includes(c.key))?.key || visibleDefs[visibleDefs.length - 1].key
-      function tabProps(colKey: string) {
-        return {
-          onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
-            arrowNav(e)
-            if (e.key === "Tab" && !e.shiftKey && isLastRow && colKey === lastColKey) { e.preventDefault(); sectionAddFn() }
-          }
-        }
+      function tabProps(_colKey: string) {
+        return { onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => arrowNav(e) }
       }
       return (
         <tr key={item.id} className="hover:bg-gray-50 group">
@@ -476,7 +493,7 @@ function NewMemoContent() {
               )}
               {col.key === "weight" && (
                 <div className="flex items-center gap-1 min-w-[100px]">
-                  <input type="number" step="0.0001" required placeholder="0.000" value={item.weight}
+                  <input type="number" step="0.0001" min="0" placeholder="0.000" value={item.weight}
                     onChange={e => updateItem(item.id, "weight", e.target.value)}
                     className={numInputClass} {...tabProps("weight")} />
                   <span className="text-xs text-gray-400 whitespace-nowrap">{unit}</span>
@@ -494,7 +511,7 @@ function NewMemoContent() {
               {col.key === "totalValue" && (
                 <div className="flex items-center gap-0.5 min-w-[100px]">
                   <span className="text-gray-400 text-sm">$</span>
-                  <input type="number" step="0.01" required placeholder="0.00" value={item.totalValue}
+                  <input type="number" step="0.01" min="0" placeholder="0.00" value={item.totalValue}
                     onChange={e => updateItem(item.id, "totalValue", e.target.value)}
                     className={numInputClass + " font-medium"} {...tabProps("totalValue")} />
                 </div>
@@ -519,12 +536,10 @@ function NewMemoContent() {
             </td>
           ))}
           <td className="px-2 text-center align-middle w-8">
-            {(lineItems.length > 1 || editId) && (
               <button type="button" onClick={() => removeItem(item.id)}
-                className="text-gray-400 hover:text-red-500 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity text-2xl leading-none px-2 py-1 -my-1" title="Remove row" aria-label="Remove row">
-                ×
-              </button>
-            )}
+              className="text-gray-400 hover:text-red-500 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity text-2xl leading-none px-2 py-1 -my-1" title="Remove row" aria-label="Remove row">
+              ×
+            </button>
           </td>
         </tr>
       )
@@ -589,8 +604,7 @@ function NewMemoContent() {
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={showDiamonds} onChange={() => {
                 if (!showDiamonds && diamondItemsList.length === 0) {
-                  setLineItems(prev => [...prev, { ...newItem(nextId), section: "diamond" as const }])
-                  setNextId(prev => prev + 1)
+                  setPickerOpen("diamond")
                 }
                 setShowDiamonds(!showDiamonds)
               }}
@@ -600,8 +614,7 @@ function NewMemoContent() {
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={showJewelry} onChange={() => {
                 if (!showJewelry && jewelryItemsList.length === 0) {
-                  setLineItems(prev => [...prev, { ...newItem(nextId), section: "jewelry" as const }])
-                  setNextId(prev => prev + 1)
+                  setPickerOpen("jewelry")
                 }
                 setShowJewelry(!showJewelry)
               }}
@@ -656,7 +669,7 @@ function NewMemoContent() {
                   </tr>
                 </thead>
                 <tbody ref={tableBodyRef} className="divide-y divide-gray-100">
-                  {renderTableRows(regularItems, regularItems, () => addSectionItem("regular"), tableBodyRef)}
+                  {renderTableRows(regularItems, "regular")}
                 </tbody>
               </table>
             </div>
@@ -685,7 +698,7 @@ function NewMemoContent() {
                     </tr>
                   </thead>
                   <tbody ref={diamondBodyRef} className="divide-y divide-gray-100">
-                    {renderTableRows(diamondItemsList, diamondItemsList, () => addSectionItem("diamond"), diamondBodyRef)}
+                    {renderTableRows(diamondItemsList, "diamond")}
                   </tbody>
                 </table>
               </div>
@@ -715,7 +728,7 @@ function NewMemoContent() {
                     </tr>
                   </thead>
                   <tbody ref={jewelryBodyRef} className="divide-y divide-gray-100">
-                    {renderTableRows(jewelryItemsList, jewelryItemsList, () => addSectionItem("jewelry"), jewelryBodyRef)}
+                    {renderTableRows(jewelryItemsList, "jewelry")}
                   </tbody>
                 </table>
               </div>

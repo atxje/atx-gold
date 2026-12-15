@@ -3,6 +3,9 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { WeightUnit } from "@/generated/prisma/client"
 import { nextMemoNumber, TX_OPTIONS } from "@/lib/doc-numbers"
+import { parsePurchaseDate } from "@/lib/purchase-date"
+
+class MemoError extends Error {}
 
 export async function GET() {
   const session = await auth()
@@ -28,14 +31,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Customer name, return date, and items are required" }, { status: 400 })
     }
 
+    for (const i of items as { inventoryItemId?: unknown; weight?: unknown; totalValue?: unknown }[]) {
+      if (typeof i.inventoryItemId !== "string" || !i.inventoryItemId) {
+        return NextResponse.json({ error: "Every line needs an inventory item" }, { status: 400 })
+      }
+      if (typeof i.weight !== "number" || !Number.isFinite(i.weight) || i.weight < 0) {
+        return NextResponse.json({ error: "Every line needs a valid weight" }, { status: 400 })
+      }
+      if (typeof i.totalValue !== "number" || !Number.isFinite(i.totalValue) || i.totalValue < 0) {
+        return NextResponse.json({ error: "Every line needs a memo value" }, { status: 400 })
+      }
+    }
+
     const totalValue = items.reduce((sum: number, i: { totalValue: number }) => sum + i.totalValue, 0)
 
     // Number, inventory hold and memo are saved together: all or nothing
     const memo = await prisma.$transaction(async (tx) => {
       const memoNumber = await nextMemoNumber(tx)
 
-      // Deduct availableWeight from each inventory item
+      // Deduct availableWeight from each inventory item — never more than is there
       for (const item of items) {
+        const inv = await tx.inventoryItem.findUnique({ where: { id: item.inventoryItemId } })
+        if (!inv) throw new MemoError("One of the items is no longer in inventory")
+        if (item.weight > inv.availableWeight + 0.0001) {
+          throw new MemoError(`"${inv.name}" only has ${Math.round(inv.availableWeight * 1000) / 1000} available`)
+        }
         await tx.inventoryItem.update({
           where: { id: item.inventoryItemId },
           data: { availableWeight: { decrement: item.weight } },
@@ -49,8 +69,8 @@ export async function POST(request: Request) {
           customerName,
           customerEmail: customerEmail || null,
           customerPhone: customerPhone || null,
-          memoDate: memoDate ? new Date(memoDate) : new Date(),
-          returnDate: new Date(returnDate),
+          memoDate: memoDate ? parsePurchaseDate(memoDate) : new Date(),
+          returnDate: parsePurchaseDate(returnDate),
           totalValue,
           notes: notes || null,
           items: {
@@ -79,7 +99,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json(memo)
   } catch (error) {
+    if (error instanceof MemoError) return NextResponse.json({ error: error.message }, { status: 400 })
     console.error("Error creating memo:", error)
-    return NextResponse.json({ error: "Failed to create memo" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to create memo — nothing was saved. Please try again." }, { status: 500 })
   }
 }

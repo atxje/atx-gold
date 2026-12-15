@@ -287,9 +287,9 @@ export default function DocumentsPage() {
                       {memos.map(memo => (
                         <tr key={memo.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => router.push(`/documents/memos/${memo.id}`)}>
                           <td className="px-6 py-4 text-sm font-semibold text-blue-600">{memo.memoNumber}</td>
-                          <td className="px-6 py-4 text-sm text-gray-500">{format(new Date(memo.memoDate), "MMM d, yyyy")}</td>
+                          <td className="px-6 py-4 text-sm text-gray-500">{formatPurchaseDate(memo.memoDate)}</td>
                           <td className="px-6 py-4 text-sm font-medium text-gray-900">{memo.customerName}</td>
-                          <td className="px-6 py-4 text-sm text-gray-500">{format(new Date(memo.returnDate), "MMM d, yyyy")}</td>
+                          <td className="px-6 py-4 text-sm text-gray-500">{formatPurchaseDate(memo.returnDate)}</td>
                           <td className="px-6 py-4 text-sm text-gray-500 text-right">{memo.items.length}</td>
                           <td className="px-6 py-4 text-sm font-bold text-blue-600 text-right">${memo.totalValue.toFixed(2)}</td>
                           <td className="px-6 py-4 text-center">

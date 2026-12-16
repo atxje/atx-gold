@@ -28,12 +28,16 @@ export async function GET(request: Request) {
   for (const sc of stockCategories) catMetalMap.set(sc.name, sc.metalType)
 
   // Build a map: inventoryItemId → reconstructed state
-  const state = new Map<string, {
+  type State = {
     id: string; name: string; category: string; subcategory: string; weightUnit: string
     metalType: string; jewelryMetal: string | null; isWatch: boolean
     totalWeight: number; availableWeight: number; totalCost: number
     soldWeight: number; soldValue: number; totalProfit: number; askingPrice: number
-  }>()
+  }
+
+  // Replays every recorded transaction up to a cut-off date
+  async function replay(asOf: Date, isPointInTime: boolean): Promise<Map<string, State>> {
+  const state = new Map<string, State>()
 
   for (const item of items) {
     state.set(item.id, {
@@ -136,8 +140,35 @@ export async function GET(request: Request) {
     }
   }
 
+  return state
+  }
+
+  // Not everything arrives through a recorded transaction: stock logged with
+  // Insert Stock and costs entered or corrected by hand exist only on the item
+  // itself. So replay everything to today, compare with what each item really
+  // holds, and carry the difference from the day the item was created.
+  const state = await replay(asOf, isPointInTime)
+  const today = await replay(new Date(Date.now() + 24 * 60 * 60 * 1000), false)
+  for (const item of items) {
+    const s = state.get(item.id)
+    const t = today.get(item.id)
+    if (!s || !t) continue
+    if (!isPointInTime) {
+      // "Now" is simply what the item holds
+      s.totalWeight = item.totalWeight; s.availableWeight = item.availableWeight
+      s.totalCost = item.totalCost; s.soldWeight = item.soldWeight
+      s.soldValue = item.soldValue; s.totalProfit = item.totalProfit
+    } else if (item.createdAt <= asOf) {
+      s.totalWeight += item.totalWeight - t.totalWeight
+      s.availableWeight += item.availableWeight - t.availableWeight
+      s.totalCost = Math.max(0, s.totalCost + (item.totalCost - t.totalCost))
+    }
+  }
+
   // Filter to items that had stock at that date
-  const result = Array.from(state.values()).filter(s => (s.totalWeight - s.soldWeight) > 0.0005)
+  // (items without weight, such as watches, count while they still carry cost)
+  const result = Array.from(state.values()).filter(s =>
+    (s.totalWeight - s.soldWeight) > 0.0005 || (s.totalWeight <= 0.0005 && s.totalCost > 0.005))
 
   return NextResponse.json(result)
 }

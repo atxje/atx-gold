@@ -208,8 +208,10 @@ export default function InventoryItemPage() {
   const [aSaving, setASaving] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [fWeight, setFWeight] = useState("")
   const [fCost, setFCost] = useState("")
+  const [fCostPer, setFCostPer] = useState("")
+  const [fCostNote, setFCostNote] = useState("")
+  const [editError, setEditError] = useState("")
   const [fJewelry, setFJewelry] = useState<JewelryForm>({ metal: "", brand: "", mainStone: "", size: "", papers: false, costPerGram: "", description: "" })
   const [fWatch, setFWatch] = useState<WatchForm>({ brand: "", referenceNumber: "", serialNumber: "", caseMetal: "", caseSizeMM: "", box: false, paperwork: false, description: "" })
   const [fDiamond, setFDiamond] = useState<DiamondForm>({ shape: "", caratWeight: "", color: "", clarity: "", lab: "", certNumber: "", cutGrade: "", polish: "", symmetry: "", fluorescence: "", measurements: "", costPerCarat: "", rapPrice: "", rapDiscount: "", notes: "" })
@@ -248,8 +250,11 @@ export default function InventoryItemPage() {
 
   function startEdit() {
     if (!item) return
-    setFWeight(item.totalWeight.toString())
     setFCost(item.totalCost.toString())
+    const held = item.totalWeight - item.soldWeight
+    setFCostPer(held > 0 ? (Math.round((item.totalCost / held) * 10000) / 10000).toString() : "")
+    setFCostNote("")
+    setEditError("")
     const j = item.jewelryDetails
     setFType(currentType)
     setFJewelry({
@@ -326,18 +331,41 @@ export default function InventoryItemPage() {
     }
   }
 
+  // Cost per unit and total cost are one number seen two ways: typing either
+  // one fills in the other, using the weight on hand
+  function typeCostPer(v: string) {
+    setFCostPer(v)
+    if (!item) return
+    const held = item.totalWeight - item.soldWeight
+    const n = parseFloat(v)
+    if (held > 0) setFCost(Number.isFinite(n) ? (Math.round(n * held * 100) / 100).toString() : "")
+  }
+  function typeCostTotal(v: string) {
+    setFCost(v)
+    if (!item) return
+    const held = item.totalWeight - item.soldWeight
+    const n = parseFloat(v)
+    if (held > 0) setFCostPer(Number.isFinite(n) ? (Math.round((n / held) * 10000) / 10000).toString() : "")
+  }
+
   async function saveEdit() {
     if (!item) return
+    setEditError("")
+    if (isAdmin && (fCost.trim() === "" || !(parseFloat(fCost) >= 0))) {
+      setEditError("Enter the total cost (0 or more)")
+      return
+    }
     setSaving(true)
     try {
-      // Weight and cost are admin-only (the server ignores them from anyone else)
-      const payload: Record<string, unknown> = isAdmin ? { totalWeight: fWeight, totalCost: fCost } : {}
+      // Cost is admin-only (the server ignores it from anyone else). Weight and
+      // pieces are changed with "Adjust Weight / Qty", which logs a reason.
+      const payload: Record<string, unknown> = isAdmin ? { totalCost: fCost, costNote: fCostNote } : {}
       if (item.jewelryDetails) {
         if (fType && fType !== currentType) payload.itemType = fType
         payload.jewelryData = {
           metal: strOrNull(fJewelry.metal), brand: strOrNull(fJewelry.brand), mainStone: strOrNull(fJewelry.mainStone),
           size: strOrNull(fJewelry.size), papers: fJewelry.papers,
-          costPerGram: numOrNull(fJewelry.costPerGram), description: strOrNull(fJewelry.description),
+          description: strOrNull(fJewelry.description),
         }
       }
       if (item.watchDetails) {
@@ -352,7 +380,7 @@ export default function InventoryItemPage() {
           shape: strOrNull(fDiamond.shape), caratWeight: numOrNull(fDiamond.caratWeight), color: strOrNull(fDiamond.color), clarity: strOrNull(fDiamond.clarity),
           lab: strOrNull(fDiamond.lab), certNumber: strOrNull(fDiamond.certNumber), cutGrade: strOrNull(fDiamond.cutGrade), polish: strOrNull(fDiamond.polish),
           symmetry: strOrNull(fDiamond.symmetry), fluorescence: strOrNull(fDiamond.fluorescence), measurements: strOrNull(fDiamond.measurements),
-          costPerCarat: numOrNull(fDiamond.costPerCarat), rapPrice: numOrNull(fDiamond.rapPrice), rapDiscount: numOrNull(fDiamond.rapDiscount), notes: strOrNull(fDiamond.notes),
+          rapPrice: numOrNull(fDiamond.rapPrice), rapDiscount: numOrNull(fDiamond.rapDiscount), notes: strOrNull(fDiamond.notes),
         }
       }
       const res = await fetch(`/api/inventory/${id}`, {
@@ -364,7 +392,12 @@ export default function InventoryItemPage() {
         const full = await fetch(`/api/inventory/${id}`).then(r => r.json())
         setItem(full)
         setEditing(false)
+      } else {
+        const d = await res.json().catch(() => ({}))
+        setEditError(d.error || "Couldn't save the changes — nothing was changed. Please try again.")
       }
+    } catch {
+      setEditError("Couldn't save the changes — check the connection and try again.")
     } finally {
       setSaving(false)
     }
@@ -640,7 +673,7 @@ export default function InventoryItemPage() {
                     <td className="px-5 py-2 whitespace-nowrap text-gray-700">{format(new Date(a.createdAt), "MMM d, yyyy h:mm a")}</td>
                     <td className="px-3 py-2 text-gray-700">{a.user?.name || "—"}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
-                      {a.weightBefore} → <b>{a.weightAfter}</b> {unit}
+                      {a.weightBefore === a.weightAfter ? <span className="text-gray-400">—</span> : <>{a.weightBefore} → <b>{a.weightAfter}</b> {unit}</>}
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
                       {a.quantityBefore === a.quantityAfter ? a.quantityAfter : <>{a.quantityBefore} → <b>{a.quantityAfter}</b></>}
@@ -662,16 +695,35 @@ export default function InventoryItemPage() {
           <div className="bg-white rounded-lg shadow p-6 mb-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Edit Item</h2>
 
-            {isAdmin && <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-              <div>
-                <label className={labelClass}>Total Weight ({unit})</label>
-                <input type="number" step="any" value={fWeight} onChange={e => setFWeight(e.target.value)} className={inputClass} />
+            {editError && <div className="mb-4 bg-red-50 text-red-600 p-3 rounded text-sm">{editError}</div>}
+
+            {isAdmin && (
+              <div className="mb-4">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3">Cost</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  {onHand > 0 && (
+                    <div>
+                      <label className={labelClass}>Cost per {unit} ($)</label>
+                      <input type="number" step="any" min="0" value={fCostPer} onChange={e => typeCostPer(e.target.value)} className={inputClass} />
+                    </div>
+                  )}
+                  <div>
+                    <label className={labelClass}>Total Cost ($)</label>
+                    <input type="number" step="any" min="0" value={fCost} onChange={e => typeCostTotal(e.target.value)} className={inputClass} />
+                  </div>
+                  <div className="col-span-2">
+                    <label className={labelClass}>Reason for the change (optional)</label>
+                    <input value={fCostNote} onChange={e => setFCostNote(e.target.value)} className={inputClass} placeholder="e.g. cost added to old stock" />
+                  </div>
+                </div>
+                <p className="mt-2 text-xs text-gray-500">
+                  {onHand > 0
+                    ? <>Type either one and the other follows: cost per {unit} × {onHand} {unit} on hand = total cost. </>
+                    : <>This item has no weight, so only a total cost applies. </>}
+                  To change the weight or number of pieces, use <b>Adjust Weight / Qty</b>.
+                </p>
               </div>
-              <div>
-                <label className={labelClass}>Total Cost ($)</label>
-                <input type="number" step="any" value={fCost} onChange={e => setFCost(e.target.value)} className={inputClass} />
-              </div>
-            </div>}
+            )}
 
             {item.jewelryDetails && (
               <div className="border-t border-gray-100 pt-4 mb-4">
@@ -711,10 +763,6 @@ export default function InventoryItemPage() {
                     <label className="flex items-center gap-2 text-sm text-gray-700">
                       <input type="checkbox" checked={fJewelry.papers} onChange={e => setFJewelry({ ...fJewelry, papers: e.target.checked })} /> Papers
                     </label>
-                  </div>
-                  <div>
-                    <label className={labelClass}>Cost / gram ($)</label>
-                    <input type="number" step="any" value={fJewelry.costPerGram} onChange={e => setFJewelry({ ...fJewelry, costPerGram: e.target.value })} className={inputClass} />
                   </div>
                   <div className="col-span-2">
                     <label className={labelClass}>Description</label>
@@ -833,10 +881,6 @@ export default function InventoryItemPage() {
                   <div>
                     <label className={labelClass}>Measurements</label>
                     <input value={fDiamond.measurements} onChange={e => setFDiamond({ ...fDiamond, measurements: e.target.value })} className={inputClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Cost / ct ($)</label>
-                    <input type="number" step="any" value={fDiamond.costPerCarat} onChange={e => setFDiamond({ ...fDiamond, costPerCarat: e.target.value })} className={inputClass} />
                   </div>
                   <div>
                     <label className={labelClass}>Rap / ct ($)</label>

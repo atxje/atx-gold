@@ -22,7 +22,11 @@ export const REMOVAL_REASONS = [
   { code: "OTHER", label: "Other (explain in the note)" },
 ] as const
 
+// An admin changing an item's cost is logged with this code (old → new in the note)
+export const COST_CHANGE = "COST"
+
 export function adjustmentReasonLabel(code: string): string {
   if (code === REMOVED) return "Removed from inventory"
+  if (code === COST_CHANGE) return "Cost changed"
   return ADJUSTMENT_REASONS.find(r => r.code === code)?.label ?? code
 }

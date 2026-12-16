@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { syncUnitCost } from "@/lib/inventory-cost"
 import { ADJUSTMENT_REASONS } from "@/lib/inventory-adjustments"
 import { TX_OPTIONS } from "@/lib/doc-numbers"
 
@@ -68,6 +69,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           quantity: newQuantity,
         },
       })
+      await syncUnitCost(tx, id)
       const adjustment = await tx.inventoryAdjustment.create({
         data: {
           inventoryItemId: id,

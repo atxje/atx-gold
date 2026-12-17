@@ -137,10 +137,15 @@ export default function InventoryPage() {
   const [fCost, setFCost] = useState("")       // "" | NONE | HAS
   const [fPapers, setFPapers] = useState(false)
   const [sortBy, setSortBy] = useState("")
+  // Sorting by double-clicking a column heading (takes over from "Sort by")
+  const [colSort, setColSort] = useState<{ col: string; dir: 1 | -1 } | null>(null)
+  const lastTap = React.useRef<{ col: string; at: number }>({ col: "", at: 0 })
+  const lastSortAt = React.useRef(0)
   useEffect(() => {
     try { const s = localStorage.getItem("inventorySort"); if (s) setSortBy(s) } catch { /* not available */ }
   }, [])
   function chooseSort(v: string) {
+    setColSort(null)
     setSortBy(v)
     try { localStorage.setItem("inventorySort", v) } catch { /* not available */ }
   }
@@ -379,7 +384,76 @@ export default function InventoryPage() {
     perUnitLow: (a, b) => perUnit(a) - perUnit(b),
     askHigh: (a, b) => b.askingPrice - a.askingPrice,
   }
-  const sorted = (list: InventoryItem[]) => SORTS[sortBy] ? [...list].sort(SORTS[sortBy]) : list
+  // Column headings: what each one sorts by. Text columns start A → Z,
+  // number columns start high → low; double-clicking again reverses.
+  const text = (v: string | null | undefined) => (v || "").toLowerCase()
+  const COLS: Record<string, { get: (i: InventoryItem) => string | number; text?: boolean }> = {
+    "Item": { get: i => text(label(i)), text: true },
+    "Qty": { get: i => i.quantity },
+    "Total": { get: onHandOf }, "Weight": { get: onHandOf }, "Ct": { get: onHandOf },
+    "Office": { get: i => i.availableWeight },
+    "Memo": { get: i => Math.max(0, onHandOf(i) - i.availableWeight) },
+    "Avg/Unit": { get: perUnit }, "$/g": { get: perUnit }, "$/ct": { get: perUnit },
+    "Cost": { get: i => i.totalCost },
+    "Melt": { get: i => meltValue(i) ?? -1 },
+    "Melt/Unit": { get: i => { const m = meltValue(i); return m !== null && onHandOf(i) > 0 ? m / onHandOf(i) : -1 } },
+    "Sold": { get: i => i.soldWeight },
+    "Revenue": { get: i => i.soldValue },
+    "Profit": { get: i => i.totalProfit },
+    "Ask": { get: i => i.askingPrice }, "Ask/g": { get: i => i.askingPrice }, "Ask/ct": { get: i => i.askingPrice },
+    "Status": { get: i => i.status === "OUT_ON_MEMO" ? 2 : partOnMemo(i) ? 1 : 0 },
+    "Metal": { get: i => text(metalOf(i)), text: true },
+    "Brand": { get: i => text(brandOf(i)), text: true },
+    "Stone": { get: i => text(i.jewelryDetails?.mainStone), text: true },
+    "Size": { get: i => text(i.jewelryDetails?.size || i.watchDetails?.caseSizeMM), text: true },
+    "Papers": { get: i => (i.jewelryDetails?.papers || i.watchDetails?.paperwork) ? 1 : 0 },
+    "Box": { get: i => i.watchDetails?.box ? 1 : 0 },
+    "Ref #": { get: i => text(i.watchDetails?.referenceNumber), text: true },
+    "Serial #": { get: i => text(i.watchDetails?.serialNumber), text: true },
+    "Shape": { get: i => text(i.diamondDetails?.shape), text: true },
+    "Color": { get: i => text(i.diamondDetails?.color), text: true },
+    "Clarity": { get: i => text(i.diamondDetails?.clarity), text: true },
+    "Cut": { get: i => text(i.diamondDetails?.cutGrade), text: true },
+    "Lab / Cert": { get: i => text(`${i.diamondDetails?.lab || ""} ${i.diamondDetails?.certNumber || ""}`.trim()), text: true },
+  }
+  function sortByColumn(col: string) {
+    if (!COLS[col]) return
+    // A double-click and a double-tap can both report the same gesture
+    const now = Date.now()
+    if (now - lastSortAt.current < 400) return
+    lastSortAt.current = now
+    setColSort(prev => prev?.col === col ? { col, dir: prev.dir === 1 ? -1 : 1 } : { col, dir: COLS[col].text ? 1 : -1 })
+  }
+  // Spread onto a <th>: double-click (or double-tap on iPad) sorts by it
+  const sortProps = (col: string) => ({
+    onDoubleClick: () => sortByColumn(col),
+    onTouchEnd: () => {
+      const now = Date.now()
+      if (lastTap.current.col === col && now - lastTap.current.at < 350) sortByColumn(col)
+      lastTap.current = { col, at: now }
+    },
+    title: "Double-click to sort",
+    style: { cursor: "pointer", userSelect: "none" as const, touchAction: "manipulation" as const },
+  })
+  const sortMark = (col: string) => colSort?.col === col
+    ? <span className="ml-1 text-blue-600">{colSort.dir === 1 ? "▲" : "▼"}</span> : null
+
+  function sorted(list: InventoryItem[]): InventoryItem[] {
+    if (colSort && COLS[colSort.col]) {
+      const { get, text: isText } = COLS[colSort.col]
+      return [...list].sort((a, b) => {
+        const x = get(a), y = get(b)
+        // Blanks always go to the bottom, whichever direction
+        if (isText) {
+          if (!x && y) return 1
+          if (x && !y) return -1
+          return String(x).localeCompare(String(y), undefined, { numeric: true }) * colSort.dir
+        }
+        return ((x as number) - (y as number)) * colSort.dir
+      })
+    }
+    return SORTS[sortBy] ? [...list].sort(SORTS[sortBy]) : list
+  }
 
   const isFiltered = filterCats.size > 0
   const activeItems = sorted((isFiltered ? allActive.filter(itemMatchesFilter) : allActive).filter(itemMatchesSearch).filter(itemMatchesExtra))
@@ -634,7 +708,8 @@ export default function InventoryPage() {
               )}
               <div className="w-52 ml-auto">
                 <label className={lab}>Sort by</label>
-                <Select value={sortBy} onChange={e => chooseSort(e.target.value)} className={sel}>
+                <Select value={colSort ? "__col" : sortBy} onChange={e => { if (e.target.value !== "__col") chooseSort(e.target.value) }} className={sel}>
+                  {colSort && <option value="__col">Column: {colSort.col} {colSort.dir === 1 ? "▲" : "▼"}</option>}
                   <option value="">Default order</option>
                   <option value="name">Code / name (A → Z)</option>
                   <option value="newest">Newest first</option>
@@ -835,89 +910,89 @@ export default function InventoryPage() {
                 if (type === "metal") return (
                   <tr>
                     <th className="px-4 py-2 w-8">{typeCheckbox}</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Total</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Office</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Memo</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Avg/Unit</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">Melt</th>}
-                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">Melt/Unit</th>}
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Sold</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Total")}>Total{sortMark("Total")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Office")}>Office{sortMark("Office")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Memo")}>Memo{sortMark("Memo")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Avg/Unit")}>Avg/Unit{sortMark("Avg/Unit")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase" {...sortProps("Melt")}>Melt{sortMark("Melt")}</th>}
+                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase" {...sortProps("Melt/Unit")}>Melt/Unit{sortMark("Melt/Unit")}</th>}
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Sold")}>Sold{sortMark("Sold")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                   </tr>
                 )
                 if (type === "jewelry") return (
                   <tr>
                     <th className="px-4 py-2 w-8">{typeCheckbox}</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Metal</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Brand</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Stone</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Size</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Papers</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Weight</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">Melt</th>}
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">$/g</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ask/g</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Metal")}>Metal{sortMark("Metal")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Brand")}>Brand{sortMark("Brand")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Stone")}>Stone{sortMark("Stone")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Size")}>Size{sortMark("Size")}</th>
+                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Papers")}>Papers{sortMark("Papers")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Weight")}>Weight{sortMark("Weight")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase" {...sortProps("Melt")}>Melt{sortMark("Melt")}</th>}
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("$/g")}>$/g{sortMark("$/g")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ask/g")}>Ask/g{sortMark("Ask/g")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                   </tr>
                 )
                 if (type === "watch") return (
                   <tr>
                     <th className="px-4 py-2 w-8">{typeCheckbox}</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Brand</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Metal</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Size</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Ref #</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Serial #</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Box</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Papers</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ask</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Brand")}>Brand{sortMark("Brand")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Metal")}>Metal{sortMark("Metal")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Size")}>Size{sortMark("Size")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Ref #")}>Ref #{sortMark("Ref #")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Serial #")}>Serial #{sortMark("Serial #")}</th>
+                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Box")}>Box{sortMark("Box")}</th>
+                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Papers")}>Papers{sortMark("Papers")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ask")}>Ask{sortMark("Ask")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                   </tr>
                 )
                 if (type === "diamond") return (
                   <tr>
                     <th className="px-4 py-2 w-8">{typeCheckbox}</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Shape</th>
-                    <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ct</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Color</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Clarity</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Cut</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Lab / Cert</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">$/ct</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ask/ct</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Shape")}>Shape{sortMark("Shape")}</th>
+                    <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ct")}>Ct{sortMark("Ct")}</th>
+                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Color")}>Color{sortMark("Color")}</th>
+                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Clarity")}>Clarity{sortMark("Clarity")}</th>
+                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Cut")}>Cut{sortMark("Cut")}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Lab / Cert")}>Lab / Cert{sortMark("Lab / Cert")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("$/ct")}>$/ct{sortMark("$/ct")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ask/ct")}>Ask/ct{sortMark("Ask/ct")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                   </tr>
                 )
                 return (
                   <tr>
                     <th className="px-4 py-2 w-8">{typeCheckbox}</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Total</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Total")}>Total{sortMark("Total")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                   </tr>
                 )
               }
@@ -1016,38 +1091,38 @@ export default function InventoryPage() {
                                 {secType === "metal" ? (
                                   <tr className="bg-gray-50">
                                     <th className="px-4 py-2 w-8">{sectionCheckbox}</th>
-                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Total</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Office</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Memo</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Avg/Unit</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">Melt</th>}
+                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Total")}>Total{sortMark("Total")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Office")}>Office{sortMark("Office")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Memo")}>Memo{sortMark("Memo")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Avg/Unit")}>Avg/Unit{sortMark("Avg/Unit")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase" {...sortProps("Melt")}>Melt{sortMark("Melt")}</th>}
                                     <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">{spotPrices ? "Melt/Unit" : ""}</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Sold</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Sold")}>Sold{sortMark("Sold")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                                   </tr>
                                 ) : (
                                   <tr className="bg-gray-50">
                                     <th className="px-4 py-2 w-8">{sectionCheckbox}</th>
-                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Metal</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Brand</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Stone</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Size</th>
-                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Papers</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Weight</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase">Melt</th>}
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">$/g</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ask/g</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Metal")}>Metal{sortMark("Metal")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Brand")}>Brand{sortMark("Brand")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Stone")}>Stone{sortMark("Stone")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Size")}>Size{sortMark("Size")}</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Papers")}>Papers{sortMark("Papers")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Weight")}>Weight{sortMark("Weight")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                                    {spotPrices && <th className="px-4 py-2 text-right text-xs font-medium text-amber-600 uppercase" {...sortProps("Melt")}>Melt{sortMark("Melt")}</th>}
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("$/g")}>$/g{sortMark("$/g")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ask/g")}>Ask/g{sortMark("Ask/g")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                                   </tr>
                                 )}
                                 {/* Item rows */}
@@ -1149,39 +1224,39 @@ export default function InventoryPage() {
                                 {secType === "watch" ? (
                                   <tr className="bg-gray-50">
                                     <th className="px-4 py-2 w-8">{sectionCheckbox}</th>
-                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Brand</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Metal</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Size</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Ref #</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Serial #</th>
-                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Box</th>
-                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Papers</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ask</th>
+                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Brand")}>Brand{sortMark("Brand")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Metal")}>Metal{sortMark("Metal")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Size")}>Size{sortMark("Size")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Ref #")}>Ref #{sortMark("Ref #")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Serial #")}>Serial #{sortMark("Serial #")}</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Box")}>Box{sortMark("Box")}</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Papers")}>Papers{sortMark("Papers")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ask")}>Ask{sortMark("Ask")}</th>
                                     <th className="px-4 py-2" />
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                                   </tr>
                                 ) : (
                                   <tr className="bg-gray-50">
                                     <th className="px-4 py-2 w-8">{sectionCheckbox}</th>
-                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">Shape</th>
-                                    <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ct</th>
-                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Color</th>
-                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Clarity</th>
-                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase">Cut</th>
+                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Item")}>Item{sortMark("Item")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Qty")}>Qty{sortMark("Qty")}</th>
+                                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" {...sortProps("Shape")}>Shape{sortMark("Shape")}</th>
+                                    <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ct")}>Ct{sortMark("Ct")}</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Color")}>Color{sortMark("Color")}</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Clarity")}>Clarity{sortMark("Clarity")}</th>
+                                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Cut")}>Cut{sortMark("Cut")}</th>
                                     <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase" colSpan={2}>Lab / Cert</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">$/ct</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Ask/ct</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Revenue</th>
-                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Profit</th>
-                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Cost")}>Cost{sortMark("Cost")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("$/ct")}>$/ct{sortMark("$/ct")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Ask/ct")}>Ask/ct{sortMark("Ask/ct")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Revenue")}>Revenue{sortMark("Revenue")}</th>
+                                    <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase" {...sortProps("Profit")}>Profit{sortMark("Profit")}</th>
+                                    <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase" {...sortProps("Status")}>Status{sortMark("Status")}</th>
                                   </tr>
                                 )}
                                 {/* Item rows */}

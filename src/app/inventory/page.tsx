@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { PageNav } from "@/components/page-nav"
+import { Select } from "@/components/select"
 
 interface DiamondDetails {
   id: string
@@ -52,6 +53,7 @@ interface InventoryItem {
   askingPrice: number
   quantity: number
   status: "ON_STOCK" | "OUT_ON_MEMO"
+  createdAt?: string
   memoWeight?: number   // out on active memos right now
   memoQuantity?: number
   purchases: { id: string }[]
@@ -128,6 +130,20 @@ export default function InventoryPage() {
   const [diamondSubcatKeys, setDiamondSubcatKeys] = useState<Set<string>>(new Set())
   const [showSold, setShowSold] = useState(false)
   const [search, setSearch] = useState("")
+  // Extra filters and sort (remembered on this device)
+  const [fStatus, setFStatus] = useState("")   // "" | STOCK | PART | OUT
+  const [fMetal, setFMetal] = useState("")
+  const [fBrand, setFBrand] = useState("")
+  const [fCost, setFCost] = useState("")       // "" | NONE | HAS
+  const [fPapers, setFPapers] = useState(false)
+  const [sortBy, setSortBy] = useState("")
+  useEffect(() => {
+    try { const s = localStorage.getItem("inventorySort"); if (s) setSortBy(s) } catch { /* not available */ }
+  }, [])
+  function chooseSort(v: string) {
+    setSortBy(v)
+    try { localStorage.setItem("inventorySort", v) } catch { /* not available */ }
+  }
   const [spotPrices, setSpotPrices] = useState<{ gold: number; silver: number; platinum: number; timestamp: string } | null>(null)
   const [spotLoading, setSpotLoading] = useState(false)
 
@@ -263,7 +279,7 @@ export default function InventoryPage() {
   }
 
   function toggleAll() {
-    const visible = items.filter(hasStock)
+    const visible = activeItems // what's on screen after search / filters
     setSelected(prev => prev.size === visible.length ? new Set() : new Set(visible.map(i => i.id)))
   }
 
@@ -317,9 +333,57 @@ export default function InventoryPage() {
     return searchWords.every(word => hay.includes(word))
   }
 
+  // ---- Extra filters
+  const onHandOf = (i: InventoryItem) => Math.max(0, i.totalWeight - i.soldWeight)
+  const partOnMemo = (i: InventoryItem) => i.status === "ON_STOCK" && ((i.memoWeight ?? 0) > 0.0005 || (i.memoQuantity ?? 0) > 0)
+  // Metal of a piece of jewelry / watch case, or the karat in a parcel's name (e.g. "14K")
+  function metalOf(i: InventoryItem): string {
+    if (i.jewelryDetails?.metal) return i.jewelryDetails.metal
+    if (i.watchDetails?.caseMetal) return i.watchDetails.caseMetal
+    const k = `${i.subcategory} ${i.name}`.match(/\b(\d{1,2})\s*K\b/i)
+    if (k) return `${k[1]}K`
+    if (/sterling/i.test(i.subcategory)) return "Sterling"
+    if (/\bplat/i.test(`${i.subcategory} ${i.category}`)) return "Plat"
+    return ""
+  }
+  const brandOf = (i: InventoryItem) => i.jewelryDetails?.brand || i.watchDetails?.brand || ""
+  const metalOptions = Array.from(new Set(allActive.map(metalOf).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  const brandOptions = Array.from(new Set(allActive.map(brandOf).filter(Boolean))).sort((a, b) => a.localeCompare(b))
+  function itemMatchesExtra(i: InventoryItem): boolean {
+    if (fStatus === "STOCK" && (i.status !== "ON_STOCK" || partOnMemo(i))) return false
+    if (fStatus === "PART" && !partOnMemo(i)) return false
+    if (fStatus === "OUT" && i.status !== "OUT_ON_MEMO") return false
+    if (fMetal && metalOf(i) !== fMetal) return false
+    if (fBrand && brandOf(i) !== fBrand) return false
+    if (fCost === "NONE" && i.totalCost > 0.005) return false
+    if (fCost === "HAS" && !(i.totalCost > 0.005)) return false
+    if (fPapers && !(i.jewelryDetails?.papers || i.watchDetails?.paperwork)) return false
+    return true
+  }
+  const extraCount = [fStatus, fMetal, fBrand, fCost, fPapers ? "x" : ""].filter(Boolean).length
+  function clearExtra() { setFStatus(""); setFMetal(""); setFBrand(""); setFCost(""); setFPapers(false) }
+
+  // ---- Sort (applies within each category's table)
+  const perUnit = (i: InventoryItem) => onHandOf(i) > 0 ? i.totalCost / onHandOf(i) : 0
+  const added = (i: InventoryItem) => i.createdAt ? new Date(i.createdAt).getTime() : 0
+  const label = (i: InventoryItem) => i.itemCode || i.name
+  const SORTS: Record<string, (a: InventoryItem, b: InventoryItem) => number> = {
+    name: (a, b) => label(a).localeCompare(label(b), undefined, { numeric: true }),
+    newest: (a, b) => added(b) - added(a),
+    oldest: (a, b) => added(a) - added(b),
+    weightHigh: (a, b) => onHandOf(b) - onHandOf(a),
+    weightLow: (a, b) => onHandOf(a) - onHandOf(b),
+    costHigh: (a, b) => b.totalCost - a.totalCost,
+    costLow: (a, b) => a.totalCost - b.totalCost,
+    perUnitHigh: (a, b) => perUnit(b) - perUnit(a),
+    perUnitLow: (a, b) => perUnit(a) - perUnit(b),
+    askHigh: (a, b) => b.askingPrice - a.askingPrice,
+  }
+  const sorted = (list: InventoryItem[]) => SORTS[sortBy] ? [...list].sort(SORTS[sortBy]) : list
+
   const isFiltered = filterCats.size > 0
-  const activeItems = (isFiltered ? allActive.filter(itemMatchesFilter) : allActive).filter(itemMatchesSearch)
-  const filteredAll = (isFiltered ? items.filter(itemMatchesFilter) : items).filter(itemMatchesSearch)
+  const activeItems = sorted((isFiltered ? allActive.filter(itemMatchesFilter) : allActive).filter(itemMatchesSearch).filter(itemMatchesExtra))
+  const filteredAll = (isFiltered ? items.filter(itemMatchesFilter) : items).filter(itemMatchesSearch).filter(itemMatchesExtra)
   const totalCost = activeItems.reduce((s, i) => s + i.totalCost, 0)
 
   // Group items by category
@@ -472,10 +536,10 @@ export default function InventoryPage() {
           <input type="search" value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Search inventory — code, name, brand, metal, stone, cert #, serial #…"
             className="block w-full max-w-xl px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder:text-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500" />
-          {search && (
+          {(search || extraCount > 0) && (
             <span className="text-sm text-gray-500 whitespace-nowrap">
               {activeItems.length} found
-              <button onClick={() => setSearch("")} className="ml-2 text-blue-600 hover:underline">Clear</button>
+              {search && <button onClick={() => setSearch("")} className="ml-2 text-blue-600 hover:underline">Clear</button>}
             </span>
           )}
         </div>
@@ -517,6 +581,77 @@ export default function InventoryPage() {
           </div>
         )}
 
+        {/* More filters + sort */}
+        {!loading && items.length > 0 && (() => {
+          const sel = "block w-full px-2.5 py-1.5 border border-gray-300 rounded-md text-sm text-gray-900 bg-white"
+          const lab = "block text-[11px] font-medium text-gray-500 uppercase tracking-wide mb-1"
+          return (
+            <div className="flex flex-wrap items-end gap-3 mb-6 -mt-2">
+              <div className="w-40">
+                <label className={lab}>Status</label>
+                <Select value={fStatus} onChange={e => setFStatus(e.target.value)} className={sel}>
+                  <option value="">Any status</option>
+                  <option value="STOCK">On stock (all here)</option>
+                  <option value="PART">Part on memo</option>
+                  <option value="OUT">Out on memo</option>
+                </Select>
+              </div>
+              {metalOptions.length > 0 && (
+                <div className="w-32">
+                  <label className={lab}>Metal</label>
+                  <Select value={fMetal} onChange={e => setFMetal(e.target.value)} className={sel}>
+                    <option value="">Any metal</option>
+                    {metalOptions.map(m => <option key={m} value={m}>{m}</option>)}
+                  </Select>
+                </div>
+              )}
+              {brandOptions.length > 0 && (
+                <div className="w-40">
+                  <label className={lab}>Brand</label>
+                  <Select value={fBrand} onChange={e => setFBrand(e.target.value)} className={sel}>
+                    <option value="">Any brand</option>
+                    {brandOptions.map(b => <option key={b} value={b}>{b}</option>)}
+                  </Select>
+                </div>
+              )}
+              <div className="w-36">
+                <label className={lab}>Cost</label>
+                <Select value={fCost} onChange={e => setFCost(e.target.value)} className={sel}>
+                  <option value="">Any cost</option>
+                  <option value="NONE">No cost yet</option>
+                  <option value="HAS">Has a cost</option>
+                </Select>
+              </div>
+              <label className="flex items-center gap-1.5 cursor-pointer text-sm text-gray-700 pb-1.5">
+                <input type="checkbox" checked={fPapers} onChange={e => setFPapers(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-300 text-blue-600" />
+                With papers
+              </label>
+              {extraCount > 0 && (
+                <button onClick={clearExtra} className="pb-1.5 text-sm text-blue-600 hover:underline">
+                  Clear {extraCount} filter{extraCount > 1 ? "s" : ""}
+                </button>
+              )}
+              <div className="w-52 ml-auto">
+                <label className={lab}>Sort by</label>
+                <Select value={sortBy} onChange={e => chooseSort(e.target.value)} className={sel}>
+                  <option value="">Default order</option>
+                  <option value="name">Code / name (A → Z)</option>
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                  <option value="weightHigh">Weight: high → low</option>
+                  <option value="weightLow">Weight: low → high</option>
+                  <option value="costHigh">Total cost: high → low</option>
+                  <option value="costLow">Total cost: low → high</option>
+                  <option value="perUnitHigh">Cost per unit: high → low</option>
+                  <option value="perUnitLow">Cost per unit: low → high</option>
+                  <option value="askHigh">Asking price: high → low</option>
+                </Select>
+              </div>
+            </div>
+          )
+        })()}
+
         {loading ? (
           <div className="text-center py-8">Loading...</div>
         ) : items.length === 0 ? (
@@ -524,9 +659,10 @@ export default function InventoryPage() {
             No inventory yet.{" "}
             <Link href="/purchases/new" className="text-blue-600 hover:underline">Record your first purchase</Link>
           </div>
-        ) : search && activeItems.length === 0 ? (
+        ) : (search || extraCount > 0) && activeItems.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
-            Nothing in inventory matches &ldquo;{search}&rdquo;.
+            {search ? <>Nothing in inventory matches &ldquo;{search}&rdquo;{extraCount > 0 ? " with these filters" : ""}.</> : <>Nothing in inventory matches these filters.</>}
+            {extraCount > 0 && <button onClick={clearExtra} className="ml-2 text-blue-600 hover:underline">Clear filters</button>}
           </div>
         ) : (
           <div className="space-y-6">

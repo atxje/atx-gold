@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
 import { useSession } from "next-auth/react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { PageNav } from "@/components/page-nav"
 import { format } from "date-fns"
@@ -62,10 +62,31 @@ const memoStatusColors: Record<string, string> = {
   CONVERTED: "bg-green-100 text-green-800",
 }
 
+// What the "+ New" button creates on each tab
+const NEW_DOC: Record<Tab, { label: string; href: string; color: string }> = {
+  invoices: { label: "+ New Invoice", href: "/documents/invoices/new", color: "bg-blue-600 hover:bg-blue-700" },
+  transfers: { label: "+ New Transfer", href: "/documents/invoices/new?type=transfer", color: "bg-blue-600 hover:bg-blue-700" },
+  memos: { label: "+ New Memo", href: "/documents/memos/new", color: "bg-indigo-600 hover:bg-indigo-700" },
+  purchases: { label: "+ New Purchase", href: "/purchases/new", color: "bg-amber-600 hover:bg-amber-700" },
+  mixes: { label: "+ New Mix / Split", href: "/inventory/mix", color: "bg-purple-600 hover:bg-purple-700" },
+}
+
 export default function DocumentsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+      <DocumentsList />
+    </Suspense>
+  )
+}
+
+function DocumentsList() {
   const { data: session, status } = useSession()
   const router = useRouter()
-  const [tab, setTab] = useState<Tab>("invoices")
+  // The tab lives in the address (?tab=memos) so the menu can open a specific
+  // list and the Back button returns to the list you were on
+  const requested = useSearchParams().get("tab") as Tab | null
+  const tab: Tab = requested && requested in NEW_DOC ? requested : "invoices"
+  const setTab = (t: Tab) => router.replace(`/documents?tab=${t}`, { scroll: false })
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [transfers, setTransfers] = useState<Invoice[]>([])
   const [memos, setMemos] = useState<Memo[]>([])
@@ -107,21 +128,11 @@ export default function DocumentsPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <PageNav links={[{ label: "Purchases", href: "/purchases" }, { label: "Inventory", href: "/inventory" }]} />
         <div className="flex justify-between items-center mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">Stock Documents</h1>
-          <div className="flex gap-3">
-            <Link href="/purchases/new"
-              className="px-4 py-2 bg-amber-600 text-white rounded-md text-sm font-medium hover:bg-amber-700">
-              + New Purchase
-            </Link>
-            <Link href="/documents/invoices/new"
-              className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700">
-              + New Invoice
-            </Link>
-            <Link href="/documents/memos/new"
-              className="px-4 py-2 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-700">
-              + New Memo
-            </Link>
-          </div>
+          <h1 className="text-2xl font-bold text-gray-900">{TAB_LABELS[tab]}</h1>
+          <Link href={NEW_DOC[tab].href}
+            className={`px-4 py-2 text-white rounded-md text-sm font-semibold ${NEW_DOC[tab].color}`}>
+            {NEW_DOC[tab].label}
+          </Link>
         </div>
 
         {/* Tabs */}

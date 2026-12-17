@@ -109,7 +109,7 @@ export default function MixDocumentPage() {
       <main className="max-w-4xl mx-auto px-4 py-8">
         <PageNav back links={[
           { label: "Inventory", href: "/inventory" },
-          { label: "Stock Documents", href: "/documents" },
+          { label: "Mix / Split list", href: "/documents?tab=mixes" },
           { label: "+ New Mix / Split", href: "/inventory/mix", primary: true },
         ]} />
 

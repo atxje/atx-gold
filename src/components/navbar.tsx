@@ -38,12 +38,12 @@ const navigation: NavEntry[] = [
     items: [
       { name: "Inventory", href: "/inventory" },
       { name: "Purchases", href: "/purchases" },
-      { name: "Invoices", href: "/documents/invoices/new" },
-      { name: "Memos", href: "/documents/memos/new" },
-      { name: "Stock Documents", href: "/documents", children: [
-        { name: "Transfer", href: "/documents/invoices/new?type=transfer" },
-        { name: "Insert Stock", href: "/inventory/import" },
-      ]},
+      // Each of these opens the list of existing documents, with a "+ New" button
+      { name: "Invoices", href: "/documents?tab=invoices" },
+      { name: "Memos", href: "/documents?tab=memos" },
+      { name: "Transfers", href: "/documents?tab=transfers" },
+      { name: "Mix / Split", href: "/documents?tab=mixes" },
+      { name: "Insert Stock", href: "/inventory/import" },
       { name: "Categories", href: "/categories" },
       { name: "Brands & Stones", href: "/brands" },
     ],
@@ -65,7 +65,8 @@ function DropdownMenu({ group, pathname }: { group: NavGroup; pathname: string }
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  const isActive = group.items.some(i => pathname === i.href || pathname.startsWith(i.href + "/"))
+  // (compare without any ?query so "/documents?tab=memos" still marks Stock as active)
+  const isActive = group.items.some(i => { const h = i.href.split("?")[0]; return pathname === h || pathname.startsWith(h + "/") })
 
   useEffect(() => {
     function handle(e: MouseEvent) {

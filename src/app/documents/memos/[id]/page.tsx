@@ -211,7 +211,7 @@ export default function MemoPage() {
         <Navbar />
         <div className="max-w-3xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-3">
           <PageNav className="" links={[
-            { label: "Stock Documents", href: "/documents" },
+            { label: "Memos", href: "/documents?tab=memos" },
             { label: "Inventory", href: "/inventory" },
             { label: "+ New Memo", href: "/documents/memos/new", primary: true },
           ]} />

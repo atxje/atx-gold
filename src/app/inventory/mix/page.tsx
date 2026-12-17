@@ -285,7 +285,7 @@ function MixContent() {
       <Navbar />
       <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="mb-6">
-          <PageNav back links={[{ label: "Inventory", href: "/inventory" }, { label: "Stock Documents", href: "/documents" }]} className="mb-2" />
+          <PageNav back links={[{ label: "Inventory", href: "/inventory" }, { label: "Mix / Split list", href: "/documents?tab=mixes" }]} className="mb-2" />
           <h1 className="text-2xl font-bold text-gray-900 mt-1">Mix / Split</h1>
           <p className="text-sm text-gray-500 mt-1">
             Move part of a parcel — weight, pieces and cost — into another parcel, a new parcel, or a new individual piece.

@@ -404,7 +404,7 @@ function NewMemoContent() {
         })
         if (!res.ok) throw new Error((await res.json()).error || "Failed to save memo")
         const data = await res.json()
-        if (data.deleted) { router.push("/documents"); return }
+        if (data.deleted) { router.push("/documents?tab=memos"); return }
         router.push(`/documents/memos/${editId}`)
       } else {
         const res = await fetch("/api/memos", {
@@ -568,7 +568,7 @@ function NewMemoContent() {
       <Navbar />
       <main className="max-w-6xl mx-auto px-4 py-8">
         <div className="mb-6">
-          <PageNav back links={[{ label: "Stock Documents", href: "/documents" }, { label: "Inventory", href: "/inventory" }]} className="mb-2" />
+          <PageNav back links={[{ label: "Memos", href: "/documents?tab=memos" }, { label: "Inventory", href: "/inventory" }]} className="mb-2" />
           <h1 className="text-2xl font-bold text-gray-900 mt-1">{editId ? `Edit Memo${memoNumber ? ` — ${memoNumber}` : ""}` : "New Memo"}</h1>
         </div>
 

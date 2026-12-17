@@ -128,7 +128,7 @@ export default function InvoicePage() {
       })
       if (!res.ok) { alert("Failed to save"); return }
       const data = await res.json()
-      if (data.deleted) { router.push("/documents"); return }
+      if (data.deleted) { router.push("/documents?tab=invoices"); return }
       setInvoice(data)
       setEditMode(false)
     } finally {
@@ -142,7 +142,7 @@ export default function InvoicePage() {
     try {
       const res = await fetch(`/api/invoices/${id}`, { method: "DELETE" })
       if (!res.ok) { alert("Failed to cancel invoice"); return }
-      router.push("/documents")
+      router.push("/documents?tab=invoices")
     } finally {
       setCancelling(false)
     }
@@ -164,7 +164,7 @@ export default function InvoicePage() {
         <Navbar />
         <div className="max-w-3xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-3">
           <PageNav className="" links={[
-            { label: "Stock Documents", href: "/documents" },
+            { label: "Invoices", href: "/documents?tab=invoices" },
             { label: "Inventory", href: "/inventory" },
             { label: "+ New Invoice", href: "/documents/invoices/new", primary: true },
           ]} />

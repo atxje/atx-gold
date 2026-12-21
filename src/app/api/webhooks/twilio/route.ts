@@ -3,7 +3,7 @@ import twilio from "twilio"
 import { prisma } from "@/lib/prisma"
 import { sendSms, formatPhoneNumber } from "@/lib/twilio"
 import { generateAIResponse } from "@/lib/ai-agent"
-import { cancelReviewRequests } from "@/lib/review-requests"
+import { cancelReviewRequests, loadMessagingSettings } from "@/lib/review-requests"
 
 export async function POST(request: Request) {
   try {
@@ -94,6 +94,9 @@ export async function POST(request: Request) {
 
     // A reply to the thank-you / review text (or from someone who opted out)
     // is logged for staff to read — the appointment-scheduling AI stays out of it.
+    // With automatic replies switched off (Settings → Text Messages), every
+    // incoming text is only saved for staff to read and answer.
+    const { aiReplyEnabled } = await loadMessagingSettings()
     const activeExists = await prisma.smsConversation.count({ where: { leadId: lead.id, status: "ACTIVE" } })
     if (activeExists === 0) {
       const recentReview = await prisma.reviewRequest.findFirst({
@@ -104,7 +107,7 @@ export async function POST(request: Request) {
         },
         select: { id: true },
       })
-      if (recentReview || lead.smsOptOut) {
+      if (recentReview || lead.smsOptOut || !aiReplyEnabled) {
         const thread =
           (await prisma.smsConversation.findFirst({
             where: { leadId: lead.id, status: "PAUSED" },
@@ -153,6 +156,9 @@ export async function POST(request: Request) {
         twilioSid: messageSid,
       },
     })
+
+    // Automatic replies are off: the message is saved in the open conversation, no answer is sent
+    if (!aiReplyEnabled) return empty()
 
     // Get conversation history for AI context
     const messageHistory = [

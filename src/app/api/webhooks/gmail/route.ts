@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma"
 import { listEmails, getEmailContent, markEmailAsRead } from "@/lib/gmail"
 import { parseEmailForLeadInfo, generateAIResponse } from "@/lib/ai-agent"
 import { sendSms, formatPhoneNumber } from "@/lib/twilio"
+// The automatic first text to a new lead only goes out when switched on in Settings → Text Messages
+import { loadMessagingSettings } from "@/lib/review-requests"
 
 // This webhook is called by Google Pub/Sub when new emails arrive
 // You need to set up a Pub/Sub topic and subscription in Google Cloud Console
@@ -117,7 +119,7 @@ export async function POST(request: Request) {
     })
 
     // Auto-start AI text if phone available
-    if (lead.phone) {
+    if (lead.phone && (await loadMessagingSettings()).aiFirstTextEnabled) {
       try {
         const conversation = await prisma.smsConversation.create({
           data: {

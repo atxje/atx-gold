@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { createCalendarEvent } from "@/lib/google-calendar"
 import { sendSms, formatPhoneNumber } from "@/lib/twilio"
+import { loadMessagingSettings } from "@/lib/review-requests"
 import { format } from "date-fns"
 
 const OFFICE_ADDRESS = "7951 Shoal Creek Blvd, suite 250 Austin, TX 78757"
@@ -121,8 +122,8 @@ export async function POST(request: Request) {
       })
     }
 
-    // Send confirmation SMS if lead has phone number
-    if (lead.phone) {
+    // Send confirmation SMS if lead has phone number (and appointment texts are switched on)
+    if (lead.phone && (await loadMessagingSettings()).appointmentTextsEnabled) {
       try {
         const formattedDate = format(appointmentDateTime, "EEEE, MMMM d 'at' h:mm a")
         const smsBody = `Your appointment is confirmed for ${formattedDate}.\n\nAddress: ${OFFICE_ADDRESS}\n\n${OFFICE_INSTRUCTIONS}`

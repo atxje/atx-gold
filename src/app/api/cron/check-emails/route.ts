@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma"
 import { listEmails, getEmailContent } from "@/lib/gmail"
 import { generateAIResponse } from "@/lib/ai-agent"
 import { sendSms, formatPhoneNumber } from "@/lib/twilio"
+// The automatic first text to a new lead only goes out when switched on in Settings → Text Messages
+import { loadMessagingSettings } from "@/lib/review-requests"
 
 // Search for form submissions by sender or subject
 // ORGANIC: from ATX Jewelry Exchange
@@ -256,7 +258,7 @@ export async function GET(request: Request) {
               })
 
               // Send new text if they have a phone
-              if (existingLead.phone) {
+              if (existingLead.phone && (await loadMessagingSettings()).aiFirstTextEnabled) {
                 try {
                   const conversation = await prisma.smsConversation.create({
                     data: {
@@ -306,7 +308,7 @@ export async function GET(request: Request) {
             results.totalLeadsCreated++
 
             // If lead has a phone number, start AI text conversation
-            if (lead.phone) {
+            if (lead.phone && (await loadMessagingSettings()).aiFirstTextEnabled) {
               try {
                 const conversation = await prisma.smsConversation.create({
                   data: {

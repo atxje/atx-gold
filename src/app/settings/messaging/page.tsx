@@ -22,6 +22,9 @@ interface Data {
   reviewMessage: string
   reviewDelayMinutes: number
   reviewCooldownDays: number
+  aiReplyEnabled?: boolean
+  aiFirstTextEnabled?: boolean
+  appointmentTextsEnabled?: boolean
   twilio: { credentials: boolean; phoneNumber: boolean; messagingService: boolean }
   recent: Recent[]
 }
@@ -49,6 +52,9 @@ export default function MessagingSettingsPage() {
   const [message, setMessage] = useState("")
   const [delay, setDelay] = useState("60")
   const [cooldown, setCooldown] = useState("90")
+  const [aiReply, setAiReply] = useState(false)
+  const [aiFirst, setAiFirst] = useState(false)
+  const [apptTexts, setApptTexts] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -70,6 +76,9 @@ export default function MessagingSettingsPage() {
         setMessage(d.reviewMessage)
         setDelay(String(d.reviewDelayMinutes))
         setCooldown(String(d.reviewCooldownDays))
+        setAiReply(!!d.aiReplyEnabled)
+        setAiFirst(!!d.aiFirstTextEnabled)
+        setApptTexts(!!d.appointmentTextsEnabled)
       })
   }, [isAdmin])
 
@@ -90,6 +99,7 @@ export default function MessagingSettingsPage() {
         body: JSON.stringify({
           reviewEnabled: enabled, reviewLink: link, reviewMessage: message,
           reviewDelayMinutes: parseInt(delay), reviewCooldownDays: parseInt(cooldown),
+          aiReplyEnabled: aiReply, aiFirstTextEnabled: aiFirst, appointmentTextsEnabled: apptTexts,
         }),
       })
       const d = await res.json().catch(() => ({}))
@@ -107,8 +117,14 @@ export default function MessagingSettingsPage() {
       <Navbar />
       <div className="max-w-3xl mx-auto px-4 py-8">
         <PageNav links={[{ label: "Buying Guidelines", href: "/settings/guidelines" }, { label: "Messages", href: "/conversations" }]} />
-        <h1 className="text-2xl font-bold text-gray-900 mb-1">Review Requests</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mb-1">Text Messages</h1>
         <p className="text-sm text-gray-500 mb-6">
+          Everything the app texts to customers by itself is switched on or off here. Texts you send yourself
+          from a lead&apos;s page or from Messages always work.
+        </p>
+
+        <h2 className="text-lg font-semibold text-gray-900 mb-1">Review requests</h2>
+        <p className="text-sm text-gray-500 mb-4">
           After a sale is saved (Quick Ticket or Record Purchase), the seller gets a thank-you text with your
           Google review link. One text per sale, never during the evening or night, and never to anyone who replied STOP.
         </p>
@@ -126,13 +142,34 @@ export default function MessagingSettingsPage() {
           {error && <div className="bg-red-50 text-red-600 p-3 rounded text-sm">{error}</div>}
           {success && <div className="bg-green-50 text-green-700 p-3 rounded text-sm">{success}</div>}
 
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-4">
+            <div className="text-sm font-semibold text-gray-900">Other automatic texts</div>
+            {([
+              [aiReply, setAiReply, "AI answers incoming texts",
+                "When a lead texts your number, the AI assistant writes and sends a reply right away to schedule an appointment. Off: the text is only saved under Messages for you to answer."],
+              [aiFirst, setAiFirst, "AI sends the first text to new website leads",
+                "When a new lead comes in from a website form or email, the AI assistant texts them an opening message. Off: no text is sent; start the conversation yourself from the lead's page."],
+              [apptTexts, setApptTexts, "Appointment confirmations and reminders",
+                "A confirmation text when an appointment is booked, and a reminder on the day. Off: neither is sent."],
+            ] as const).map(([on, set, title, help]) => (
+              <label key={title} className="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" checked={on} onChange={e => set(e.target.checked)}
+                  className="mt-1 h-5 w-5 rounded border-gray-300 text-amber-600 focus:ring-amber-500" />
+                <span>
+                  <span className="block text-sm font-semibold text-gray-900">{title}</span>
+                  <span className="block text-xs text-gray-500">{help}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+
           <label className="flex items-start gap-3 cursor-pointer">
             <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)}
               className="mt-1 h-5 w-5 rounded border-gray-300 text-amber-600 focus:ring-amber-500" />
             <span>
               <span className="block text-sm font-semibold text-gray-900">Send review requests automatically</span>
               <span className="block text-xs text-gray-500">
-                Turn this on only after the carriers approve your texting registration — before that, messages are blocked.
+A thank-you text with your Google review link, sent a while after each completed sale.
               </span>
             </span>
           </label>

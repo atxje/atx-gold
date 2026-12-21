@@ -58,7 +58,13 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "Enter how many days to wait before asking the same seller again" }, { status: 400 })
   }
 
-  const data = { reviewEnabled, reviewLink, reviewMessage, reviewDelayMinutes, reviewCooldownDays, updatedBy: session.user.id }
+  const data = {
+    reviewEnabled, reviewLink, reviewMessage, reviewDelayMinutes, reviewCooldownDays,
+    aiReplyEnabled: body.aiReplyEnabled === true,
+    aiFirstTextEnabled: body.aiFirstTextEnabled === true,
+    appointmentTextsEnabled: body.appointmentTextsEnabled === true,
+    updatedBy: session.user.id,
+  }
   const existing = await prisma.messagingSettings.findFirst()
   const row = existing
     ? await prisma.messagingSettings.update({ where: { id: existing.id }, data })

@@ -492,6 +492,10 @@ model MessagingSettings {
   reviewMessage      String   @default("Thank you for visiting ATX Jewelry Exchange today, {first_name}! If you have a minute, we'd really appreciate a Google review: {link} Reply STOP to opt out.") @db.Text
   reviewDelayMinutes Int      @default(60)    // wait after the sale before texting
   reviewCooldownDays Int      @default(90)    // don't ask the same seller again within this many days
+  // Texts the app sends by itself — each stays off until an admin turns it on
+  aiReplyEnabled          Boolean @default(false) // AI answers incoming texts from leads
+  aiFirstTextEnabled      Boolean @default(false) // AI texts a new lead from a website form / email
+  appointmentTextsEnabled Boolean @default(false) // confirmation when booked + day-of reminder
   updatedAt          DateTime @updatedAt
   updatedBy          String?
 }

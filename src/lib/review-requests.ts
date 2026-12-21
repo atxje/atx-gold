@@ -12,6 +12,10 @@ export const REVIEW_DEFAULTS = {
     "Thank you for visiting ATX Jewelry Exchange today, {first_name}! If you have a minute, we'd really appreciate a Google review: {link} Reply STOP to opt out.",
   reviewDelayMinutes: 60,
   reviewCooldownDays: 90,
+  // Texts the app sends by itself — off until an admin turns each one on
+  aiReplyEnabled: false,
+  aiFirstTextEnabled: false,
+  appointmentTextsEnabled: false,
 }
 
 export type MessagingSettingsValues = typeof REVIEW_DEFAULTS
@@ -25,6 +29,9 @@ export async function loadMessagingSettings(): Promise<MessagingSettingsValues> 
         reviewMessage: row.reviewMessage,
         reviewDelayMinutes: row.reviewDelayMinutes,
         reviewCooldownDays: row.reviewCooldownDays,
+        aiReplyEnabled: row.aiReplyEnabled,
+        aiFirstTextEnabled: row.aiFirstTextEnabled,
+        appointmentTextsEnabled: row.appointmentTextsEnabled,
       }
     : REVIEW_DEFAULTS
 }

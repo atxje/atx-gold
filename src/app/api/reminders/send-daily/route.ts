@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { sendSms, formatPhoneNumber } from "@/lib/twilio"
+import { loadMessagingSettings } from "@/lib/review-requests"
 import { format } from "date-fns"
 
 const CRON_SECRET = process.env.CRON_SECRET
@@ -44,8 +45,16 @@ export async function POST(request: Request) {
       skipped: 0,
     }
 
+    // Reminders only go out when appointment texts are switched on (Settings → Text Messages)
+    const { appointmentTextsEnabled } = await loadMessagingSettings()
+
     for (const appointment of appointments) {
       const phone = appointment.leadRelation.phone
+
+      if (!appointmentTextsEnabled) {
+        results.skipped++
+        continue
+      }
 
       if (!phone) {
         results.skipped++
